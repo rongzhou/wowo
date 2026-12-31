@@ -1,0 +1,378 @@
+{
+ "main": {
+  "tpp": {
+   "label": "Transformer++",
+   "params": 50602496,
+   "bpb": 0.68376,
+   "first_chunk": 0.9256,
+   "old_history": 0.63641,
+   "chunk_head": 0.79039,
+   "ident_rep": 0.14629,
+   "ident_new": 1.19073,
+   "close": 0.69435,
+   "kv_numbers": 134217728,
+   "kv_numbers_peak": 134217728,
+   "sec_per_step": 0.92,
+   "hours_5000": 1.28
+  },
+  "tpp_lastkv": {
+   "label": "Transformer++ + LastKV",
+   "params": 50602496,
+   "bpb": 0.67849,
+   "first_chunk": 0.92282,
+   "old_history": 0.63051,
+   "chunk_head": 0.78612,
+   "ident_rep": 0.14115,
+   "ident_new": 1.19157,
+   "close": 0.68929,
+   "kv_numbers": 24117248,
+   "kv_numbers_peak": 39845888,
+   "sec_per_step": 1.103,
+   "hours_5000": 1.53
+  },
+  "loom": {
+   "label": "Loom",
+   "params": 50585496,
+   "bpb": 0.57516,
+   "first_chunk": 0.8091,
+   "old_history": 0.52918,
+   "chunk_head": 0.6772,
+   "ident_rep": 0.1033,
+   "ident_new": 1.01306,
+   "close": 0.5093,
+   "kv_numbers": 150994944,
+   "kv_numbers_peak": 150994944,
+   "sec_per_step": 1.283,
+   "hours_5000": 1.78
+  },
+  "loom_lastkv": {
+   "label": "Loom + LastKV",
+   "params": 50585496,
+   "bpb": 0.57197,
+   "first_chunk": 0.80263,
+   "old_history": 0.52662,
+   "chunk_head": 0.67533,
+   "ident_rep": 0.10326,
+   "ident_new": 1.00105,
+   "close": 0.53768,
+   "kv_numbers": 27131904,
+   "kv_numbers_peak": 44826624,
+   "sec_per_step": 1.523,
+   "hours_5000": 2.12
+  },
+  "wowo": {
+   "label": "WoWo",
+   "params": 50580712,
+   "bpb": 0.55791,
+   "first_chunk": 0.78389,
+   "old_history": 0.51332,
+   "chunk_head": 0.6591,
+   "ident_rep": 0.09909,
+   "ident_new": 0.97408,
+   "close": 0.4914,
+   "kv_numbers": 27131904,
+   "kv_numbers_peak": 44826624,
+   "sec_per_step": 1.515,
+   "hours_5000": 2.1
+  }
+ },
+ "paired": [
+  {
+   "a": "wowo",
+   "b": "loom_lastkv",
+   "step": 5000,
+   "mean": -0.01406,
+   "lo": -0.01496,
+   "hi": -0.01323,
+   "windows_a_better": 498,
+   "windows": 512
+  },
+  {
+   "a": "wowo",
+   "b": "loom",
+   "step": 5000,
+   "mean": -0.01725,
+   "lo": -0.01833,
+   "hi": -0.01627,
+   "windows_a_better": 503,
+   "windows": 512
+  },
+  {
+   "a": "wowo",
+   "b": "tpp",
+   "step": 5000,
+   "mean": -0.12585,
+   "lo": -0.12915,
+   "hi": -0.12264,
+   "windows_a_better": 512,
+   "windows": 512
+  },
+  {
+   "a": "wowo",
+   "b": "tpp_lastkv",
+   "step": 5000,
+   "mean": -0.12058,
+   "lo": -0.12379,
+   "hi": -0.11744,
+   "windows_a_better": 512,
+   "windows": 512
+  },
+  {
+   "a": "loom_lastkv",
+   "b": "loom",
+   "step": 5000,
+   "mean": -0.0032,
+   "lo": -0.00376,
+   "hi": -0.00264,
+   "windows_a_better": 361,
+   "windows": 512
+  },
+  {
+   "a": "tpp_lastkv",
+   "b": "tpp",
+   "step": 5000,
+   "mean": -0.00527,
+   "lo": -0.00612,
+   "hi": -0.00442,
+   "windows_a_better": 369,
+   "windows": 512
+  },
+  {
+   "a": "loom",
+   "b": "tpp",
+   "step": 5000,
+   "mean": -0.1086,
+   "lo": -0.11134,
+   "hi": -0.10598,
+   "windows_a_better": 512,
+   "windows": 512
+  },
+  {
+   "a": "wowo",
+   "b": "onestream",
+   "step": 5000,
+   "mean": 0.00275,
+   "lo": 0.00215,
+   "hi": 0.00336,
+   "windows_a_better": 159,
+   "windows": 512
+  },
+  {
+   "a": "tpp_repeat",
+   "b": "tpp",
+   "step": 5000,
+   "mean": 0.00266,
+   "lo": 0.0018,
+   "hi": 0.0035,
+   "windows_a_better": 173,
+   "windows": 512
+  },
+  {
+   "a": "wowo_repeat",
+   "b": "wowo",
+   "step": 2000,
+   "mean": 0.00025,
+   "lo": -0.00179,
+   "hi": 0.00156,
+   "windows_a_better": 207,
+   "windows": 512
+  },
+  {
+   "a": "wowo",
+   "b": "loom_lastkv",
+   "step": 2000,
+   "mean": -0.02473,
+   "lo": -0.02655,
+   "hi": -0.02246,
+   "windows_a_better": 509,
+   "windows": 512
+  }
+ ],
+ "equal_time": {
+  "tpp": {
+   "seconds": 4600,
+   "bpb": {
+    "tpp": 0.64572,
+    "tpp_lastkv": 0.66031,
+    "loom": 0.56072,
+    "loom_lastkv": 0.56982,
+    "wowo": 0.54631
+   }
+  },
+  "wowo": {
+   "seconds": 7575,
+   "bpb": {
+    "tpp": null,
+    "tpp_lastkv": null,
+    "loom": null,
+    "loom_lastkv": 0.53183,
+    "wowo": 0.51385
+   }
+  }
+ },
+ "repeats": {
+  "tpp": {
+   "step_5000": {
+    "a": "tpp_repeat",
+    "b": "tpp",
+    "step": 5000,
+    "mean": 0.00266,
+    "lo": 0.0018,
+    "hi": 0.0035,
+    "windows_a_better": 173,
+    "windows": 512
+   },
+   "step_2000": {
+    "a": "tpp_repeat",
+    "b": "tpp",
+    "step": 2000,
+    "mean": -0.01387,
+    "lo": -0.01582,
+    "hi": -0.01169,
+    "windows_a_better": 449,
+    "windows": 512
+   }
+  },
+  "wowo": {
+   "step_2000": {
+    "a": "wowo_repeat",
+    "b": "wowo",
+    "step": 2000,
+    "mean": 0.00025,
+    "lo": -0.00179,
+    "hi": 0.00156,
+    "windows_a_better": 207,
+    "windows": 512
+   },
+   "eval64_max_abs_diff_250_2000": 0.00446
+  }
+ },
+ "variants": {
+  "onestream": {
+   "description": "Loom with LastKV, x held in M, no W_o: WoWo's predecessor, equal to Loom at init",
+   "params": 50581336,
+   "step": 5000,
+   "eval64": 0.51087,
+   "wowo_eval64": 0.51385,
+   "diff": -0.00298,
+   "paired_512": {
+    "a": "onestream",
+    "b": "wowo",
+    "step": 5000,
+    "mean": -0.00275,
+    "lo": -0.00336,
+    "hi": -0.00215,
+    "windows_a_better": 353,
+    "windows": 512
+   }
+  },
+  "onestream_wo": {
+   "description": "Loom with LastKV, x held as 8 more rows of M, W_o kept (stopped at step 3288)",
+   "params": 50580824,
+   "step": 2000,
+   "eval64": 0.59196,
+   "wowo_eval64": 0.57654,
+   "diff": 0.01542,
+   "paired_512": null
+  },
+  "wowo_port_keys": {
+   "description": "WoWo with the read probes in the write keys' form (static + dynamic)",
+   "params": 50588392,
+   "step": 5000,
+   "eval64": 0.51892,
+   "wowo_eval64": 0.51385,
+   "diff": 0.00507,
+   "paired_512": {
+    "a": "wowo_port_keys",
+    "b": "wowo",
+    "step": 5000,
+    "mean": 0.00451,
+    "lo": 0.0038,
+    "hi": 0.00524,
+    "windows_a_better": 121,
+    "windows": 512
+   }
+  },
+  "wowo_merged_keys": {
+   "description": "WoWo with one key per writer (static and dynamic merged)",
+   "params": 50598952,
+   "step": 5000,
+   "eval64": 0.51907,
+   "wowo_eval64": 0.51385,
+   "diff": 0.00522,
+   "paired_512": {
+    "a": "wowo_merged_keys",
+    "b": "wowo",
+    "step": 5000,
+    "mean": 0.00458,
+    "lo": 0.00396,
+    "hi": 0.00517,
+    "windows_a_better": 97,
+    "windows": 512
+   }
+  },
+  "wowo_partial_rotary": {
+   "description": "WoWo with partial rotary: RoPE inside the content reads, no RoPE tails (stopped at 2000)",
+   "params": 50597096,
+   "step": 2000,
+   "eval64": 0.59855,
+   "wowo_eval64": 0.57654,
+   "diff": 0.02201,
+   "paired_512": {
+    "a": "wowo_partial_rotary",
+    "b": "wowo",
+    "step": 2000,
+    "mean": 0.02163,
+    "lo": 0.02007,
+    "hi": 0.0228,
+    "windows_a_better": 4,
+    "windows": 512
+   }
+  },
+  "wowo_sliding": {
+   "description": "WoWo with LastKV's sliding_1c chunk rule instead of the blend (stopped at 2000)",
+   "params": 50580712,
+   "step": 2000,
+   "eval64": 0.57805,
+   "wowo_eval64": 0.57654,
+   "diff": 0.00151,
+   "paired_512": {
+    "a": "wowo_sliding",
+    "b": "wowo",
+    "step": 2000,
+    "mean": 0.00136,
+    "lo": -0.00055,
+    "hi": 0.00261,
+    "windows_a_better": 179,
+    "windows": 512
+   }
+  }
+ },
+ "chunk_position": {
+  "bins": [
+   0,
+   32,
+   128,
+   256,
+   512,
+   768,
+   1024
+  ],
+  "sliding_minus_blend": [
+   -0.00397,
+   0.00042,
+   0.00223,
+   0.00125,
+   0.00209,
+   0.00215
+  ],
+  "se": [
+   0.0016,
+   0.00114,
+   0.00112,
+   0.001,
+   0.00088,
+   0.00101
+  ]
+ }
+}

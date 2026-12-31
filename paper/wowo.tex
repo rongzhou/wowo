@@ -1,0 +1,298 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\input{numbers}
+\makeatletter
+\newcommand{\tablerows}[1]{\@@input #1 }  % \input is not expandable inside a tabular
+\makeatother
+
+\newcommand{\M}{M}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\rmsn}{\operatorname{RMSNorm}}
+\newcommand{\mwrite}{\operatorname{write}}
+\newcommand{\sg}{\sigma}
+
+\title{WoWo: a Transformer without $W_o$,\\ whose only state is a small matrix per position}
+\author{Rong Zhou\\ \texttt{rongzhou2025@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Loom attention gives every position of a Transformer a small matrix memory next to its residual vector: layers
+read their queries, keys and values out of the matrix with content-dependent probes and write their results into
+it with keys. We ask whether the vector is still needed. WoWo keeps only the matrix: the vector a layer works on is
+a fixed read of the matrix, and each attention head writes its output into the matrix as it is, with its own key,
+so the attention output projection $W_o$ disappears; every layer is identical. Combined with LastKV, which keeps
+the keys and values of older context from the last layer only, a 50.6M-parameter WoWo trained on bytes of Python
+source code reaches \bpbWowo{} validation bits per byte after 5000 steps, against \bpbTpp{} for a Transformer++
+and \bpbLoomLkv{} for Loom with LastKV of the same size, while keeping \kvRatio$\times$ fewer key/value numbers
+than the Transformer++. We report the setup, the training noise, the variants that did not help, and the limits
+of this single-scale study.
+\end{abstract}
+
+\section{Introduction}
+
+A Transformer layer reads one vector per position (the residual stream), computes attention and a feed-forward
+block (FFN), and adds their outputs back. The attention's $n$ heads each produce a $d$-vector, and the output
+projection $W_o\in\R^{D\times D}$ ($D=nd$) mixes them into the residual stream.
+
+Loom attention \cite{loom} adds a second per-position state, a matrix $\M\in\R^{R\times d}$. A layer computes
+\emph{probes} $p\in\R^{R}$ from the residual vector and reads $p^\top \M\in\R^d$; its queries, keys and values
+are such reads. The heads' outputs and an extra FFN are written back with \emph{keys} $k\in\R^R$, as outer
+products $k c^\top$. Loom keeps the residual vector and $W_o$ as well.
+
+This note asks what remains if the matrix is the only state. Our answer, WoWo (``w/o $W_o$''), is a short change:
+\begin{itemize}
+\item the vector a layer works on is a read of $\M$ by $n$ learned probes that do not depend on the input
+(\emph{static} probes), $x=S^\top \M\in\R^{nd}$;
+\item head $j$'s output $o_j\in\R^d$ is written into $\M$ with its own key, $\M\leftarrow \M+k_j o_j^\top$.
+Where each head's result goes is set by its key, which is the role $W_o$ played; $W_o$ is removed and its
+parameters go to the FFN;
+\item one FFN reads another static read of $\M$ and writes its output into $\M$; every layer is the same.
+\end{itemize}
+We train WoWo with LastKV \cite{lastkv}, which lets every layer use the last layer's keys and values for older
+context, so that only the last layer keeps a key/value (K/V) cache for the whole context. All models in the
+comparison have 50.6M parameters and are trained identically (Section~\ref{sec:setup}). The repository
+\repoURL{} has the code, the run records and an interactive version of the figures.
+
+\section{Background}
+
+\paragraph{Transformer++.} Pre-norm layers with RMSNorm, rotary position embeddings (RoPE) on queries and keys,
+and a SwiGLU FFN; $x\leftarrow x+W_o\,\mathrm{Attn}(q,k,v)$, then $x\leftarrow x+\mathrm{FFN}(\rmsn(x))$.
+
+\paragraph{Loom.} Each position carries $(x,\M)$ with $\M\in\R^{R\times d}$, $R=16$. With $h=\rmsn_1(x)$, a layer
+forms $4n$ probes (four \emph{arms} of $n$ heads: query, key, value and a bypass), each the sum of a dynamic and a
+static part,
+\begin{equation}
+p = 0.1\,\sg(W_{rg}h)\odot\rmsn\big(W_{r2}\,\mathrm{gelu}(W_{r1}h)\big) + \tfrac{1.1}{0.99}\,\sg(W_{rs}h)\odot\bar q,
+\label{eq:probes}
+\end{equation}
+and reads $u=p^\top\tilde\M\in\R^{4n\times d}$ from $\tilde\M=\mathrm{MNorm}(\mathrm{MShift}(\M))$: MShift mixes
+each row with the previous position's, $\hat\M_t=(1-z)\odot\M_t+z\odot\M_{t-1}$ with a gate $z=\sg(W_{sg}h)\in\R^R$,
+and MNorm divides by the root mean square of the whole matrix. Per head,
+\begin{equation}
+q=\big[c_{qk}u_q;\,\mathrm{RoPE}(W_{qr}h)\big]/\sqrt d,\quad k=\big[c_{qk}u_k;\,\mathrm{RoPE}(W_{kr}h)\big],\quad
+v=c_{vo}u_v,
+\end{equation}
+with a 16-wide rotary tail carrying the position, and the attention is strict, with the position's own
+information arriving through the bypass:
+\begin{equation}
+o_t = c_{vo}\,u_{o,t} + \sum_{s<t}\mathrm{softmax}_s(q_t\cdot k_s)\,v_s .
+\label{eq:attn}
+\end{equation}
+Then $x\leftarrow x+W_o o$, $h_2=\rmsn_2(x)$, $x\leftarrow x+\mathrm{FFN}_x(h_2)$, and
+$\M\leftarrow\M+\sum_j \kappa^a_j(h)\,\rmsn(o_j)^\top+\sum_j\kappa^f_j(h_2)\,\mathrm{FFN}_M(h_2)_j^\top$ with
+dynamic write keys $\kappa_j(h)=\sg(W_g h)_j\,\rmsn(W_2\,\mathrm{gelu}(W_1 h))_j\in\R^R$. The last layer does not
+write. We reimplemented Loom from its paper; the gate openings at initialization are the paper's.
+
+\paragraph{LastKV.} The sequence is cut into chunks of $C$ positions. For a query in chunk $c$, layer $i$ attends
+to its own keys and values in chunk $c$, to $(1-\alpha_i)\cdot$ its own $+\ \alpha_i\cdot$ the last layer's in
+chunk $c-1$, and to the last layer's in chunks $\le c-2$, with $\alpha_i=\sg(\cdot)$ learned per layer and head
+and initialized at $\tfrac12$. After $T$ positions a model with $L$ layers keeps $T+(L-1)C$ positions of K/V
+instead of $LT$ (at most $T+2(L-1)C$ just before a chunk boundary). Training runs the chunks one after another
+through all layers, with gradients flowing through the shared K/V.
+
+\section{WoWo}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/layers.pdf}
+\caption{One layer of each architecture. Orange: the residual vector $x$; blue: the matrix $\M$. Solid arrows read,
+dashed arrows write. In WoWo only $\M$ passes between layers.}
+\label{fig:layers}
+\end{figure}
+
+Each position carries only $\M\in\R^{R\times d}$ with $R=24$, $d=64$. Two operations act on it: a static read
+$S^\top\M\in\R^{nd}$ with $S\in\R^{n\times R}$ ($n$ probes, their $d$-vectors concatenated), and a write by $n$
+writers with contents $c_j\in\R^d$,
+\begin{equation}
+\mwrite(K,\kappa,c)=\sum_{j=1}^{n}(K_j+\kappa_j)\,c_j^\top,
+\end{equation}
+where writer $j$'s key is a learned static key $K_j\in\R^R$ plus the dynamic key $\kappa_j$ of Loom. The model is
+\begin{align}
+\text{embedding}\quad & e=\rmsn_e(E[b]),\qquad \M^{0}=\mwrite(K_e,\kappa_e(e),e)\quad(e \text{ as } n \text{ contents of } d)\\
+\text{layer}\quad & h=\rmsn_1(S_{\mathrm{in}}^\top\M),\quad u=p(h)^\top\,\mathrm{MNorm}(\mathrm{MShift}(\M)),\quad o \text{ by \eqref{eq:attn}}\\
+& \M'=\M+\mwrite(K_a,\kappa_a(h),o) \qquad\text{(head $j$'s output $o_j$ is writer $j$'s content)}\\
+& h_2=\rmsn_2(S_{\mathrm{mid}}^\top\M'),\qquad \M''=\M'+\mwrite\big(K_f,\kappa_f(h_2),\mathrm{FFN}(h_2)\big)\\
+\text{output}\quad & \mathrm{logits}=W_{\mathrm{head}}\,\rmsn(S_{\mathrm{out}}^\top\M^{L}),
+\end{align}
+with the probes $p(h)$ of \eqref{eq:probes} and the queries, keys and values of Loom. Compared with Loom, WoWo
+removes the residual vector, $W_o$, the second FFN ($\mathrm{FFN}_M$), the second write of each head's output,
+the embedding's second write and the special last layer. Static probes and keys are initialized
+$\mathcal N(0,1/R)$, rows of length about one, like Loom's static probe $\bar q$; they are weight-decayed like
+every matrix. With $D=512$, $n=8$ and $L=16$, the FFN width 1754 makes the total \paramsWowo{} parameters, the
+closest below the Transformer++'s \paramsTpp{}.
+
+\paragraph{Why $W_o$ can go.} In a Transformer, $W_o$ decides where in the residual vector each head's result
+lands, so that later layers can find it. In WoWo the same decision is made by the write key: $k_j o_j^\top$ places
+$o_j$ in the rows selected by $k_j$, and later layers read it with their probes. Since the key has a dynamic part,
+the placement can even depend on the input. A variant that kept $W_o$ next to the writes was clearly worse
+(Table~\ref{tab:variants}).
+
+\paragraph{K/V size.} Per position and layer WoWo stores $n(2\cdot 64+16)=1152$ numbers (keys of 64 content and
+16 rotary numbers, values of 64), against $2D=1024$ for the Transformer++. With LastKV ($C=1024$), after $T=8192$
+positions the cache holds \kvWowo{} numbers against \kvTpp{} for the Transformer++ without LastKV, \kvRatio$\times$
+fewer (Figure~\ref{fig:lastkv}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/lastkv.pdf}
+\caption{What each layer keeps (5 chunks shown) without and with LastKV, and what layer 2 reads.}
+\label{fig:lastkv}
+\end{figure}
+
+\section{Experiments}
+\label{sec:setup}
+
+\paragraph{Setup.} Next-byte prediction on Python source code: the files of codeparrot-clean, deduplicated
+between training and validation, about 4\,GB for training. All five models have 16 layers, width 512, 8 heads
+and 50.6M parameters (Table~\ref{tab:main}). Training windows are 8192 bytes, 16 per step (131{,}072 bytes),
+drawn by the step and the seed alone, so every model sees the same batches. AdamW ($\beta=(0.9,0.95)$, weight
+decay 0.1 on matrices), learning rate $10^{-3}$ with a linear warmup over 1\% and a cosine decay to 10\% over a
+15{,}258-step schedule, gradient clipping at 1, bf16 autocast. We stop at step 5000 (655M bytes), when the
+learning rate is still 78\% of its peak. Validation uses 512 fixed windows of 8192 bytes from held-out files;
+we report bits per byte. Hyperparameters were not tuned for any model; Loom's own settings were kept. Times are
+for one RTX 4090 with the released code (Triton kernels for the reads and writes of $\M$).
+
+\begin{figure}[tp]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/curves_step.pdf}\\[4pt]
+\includegraphics[width=0.7\linewidth]{figures/curves_time.pdf}
+\caption{Validation bits per byte (first 64 of the 512 windows) against training steps (top) and training time
+on one RTX 4090 (bottom). The dashed line marks the Transformer++'s 5000 steps.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& params & bits/byte & first chunk & chunks $\ge2$ & K/V at 8192 & s/step \\
+\midrule
+\tablerows{tables/main.tex}
+\bottomrule
+\end{tabular}
+\caption{Validation bits per byte at step 5000 (512 windows): all bytes, the first chunk (bytes 0--1023, before
+LastKV's rule applies) and chunks 2--7 (where the older context comes from the last layer). K/V at 8192: numbers
+kept after 8192 bytes. s/step: seconds per optimizer step.}
+\label{tab:main}
+\end{table}
+
+
+\paragraph{Results.} Table~\ref{tab:main} and Figure~\ref{fig:curves}. Loom is far ahead of the Transformer++
+at this size and data, and LastKV costs neither of them anything. WoWo is ahead of Loom + LastKV by
+\dWowoLoomLkv{} bits per byte, better on \winWowoLoomLkv{} of 512 windows (paired 95\% bootstrap interval over
+windows \ciWowoLoomLkv), and ahead of the Transformer++ by \dWowoTpp{} with the K/V cache \kvRatio$\times$
+smaller. WoWo takes $1.6\times$ as long per step as the Transformer++ and about as long as Loom + LastKV; at the
+time the Transformer++ needs for its 5000 steps (\etHours\,h), WoWo has made \etSteps{} steps and reaches
+\etWowo{} against \etTpp.
+
+\paragraph{Training noise.} The interval above only measures variation over validation windows. To see the
+noise of training itself, two runs were repeated with the same configuration, seed and batches, differing only
+in non-deterministic GPU arithmetic. The repeated Transformer++ ends \dAATpp{} from the original at step 5000
+(\dAATppTwoK{} at step 2000); the repeated WoWo was \dAAWowo{} from the original at step 2000. These repeats do
+not measure the variance over seeds, which is likely larger. Differences of a few thousandths are therefore not
+established here: we read LastKV's \dLkvLoom{} on Loom and \dLkvTpp{} on the Transformer++ as ``no cost'', not as
+a gain. WoWo's lead over Loom + LastKV is about five times the Transformer++ repeat's distance.
+
+\paragraph{Variants.} Table~\ref{tab:variants} lists single changes to WoWo, each trained the same way (the
+runs stopped at step 2000 were stopped because they were clearly behind or offered nothing). WoWo's
+predecessor, which kept the residual vector as 8 extra rows of $\M$ with initialization chosen to equal Loom, is
+as good as WoWo (\dWowoOne{} in WoWo's disfavour, the size of the repeat's distance) with more parts; WoWo is
+the version without them. Keeping $W_o$, building the read probes like the write keys, merging the static and
+dynamic keys, and moving RoPE inside the content reads were all worse. LastKV's \emph{sliding} chunk rule
+(own K/V within distance $C$, the last layer's beyond, no blend) helps the first bytes of a chunk
+(\slideHead{} on bytes 0--31) and costs about \slideRest{} bits per byte elsewhere (Appendix~\ref{app:chunk}).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{p{0.48\linewidth}rrr}
+\toprule
+variant of WoWo & step & 64 windows & 512 windows, paired \\
+\midrule
+\tablerows{tables/variants.tex}
+\bottomrule
+\end{tabular}
+\caption{Variant $-$ WoWo in validation bits per byte at the same step (positive is worse). The paired column
+gives the mean and the 95\% bootstrap interval over the 512 windows, where those were evaluated.}
+\label{tab:variants}
+\end{table}
+
+\section{Limits}
+
+This is one size (50M parameters), one data set (bytes of Python code) and one seed. Training stopped at a third
+of its schedule without annealing, and WoWo's lead over Loom + LastKV shrank during training, from
+\dWowoLoomLkvTwoK{} at step 2000 to \dWowoLoomLkv{} at step 5000; whether it survives longer training or larger
+models is open. The K/V cache sizes are counted, not measured in a serving system, and WoWo's per-step cost
+(\spsWowo\,s against \spsTpp\,s) reflects our kernels as much as the architecture.
+
+\section{Conclusion}
+
+Once a Transformer layer reads its attention inputs from a per-position matrix and writes its outputs into it,
+the residual vector and the attention output projection are no longer needed: a fixed read of the matrix stands
+in for the vector, and the write keys do $W_o$'s work of placing each head's result. The resulting model, with
+identical layers and LastKV, matched or beat its two-stream parent and the Transformer++ at equal parameters in
+our setting, with a K/V cache close to LastKV's minimum. The code, the run records of every model here, and
+tests that check each architecture against its equations are released under the MIT license.
+
+\begin{thebibliography}{9}
+\bibitem{loom} Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan. Rewirable circuits in Transformers with Loom
+attention. arXiv:2611.30634, 2026.
+\bibitem{lastkv} Zefan Cai et al. Last layer key-value cache is all you need. 2026.
+\url{https://github.com/Zefan-Cai/LastKV}.
+\end{thebibliography}
+
+\appendix
+\section{Where the blend and the sliding rule differ}
+\label{app:chunk}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/chunk_position.pdf}
+\caption{WoWo with the sliding rule minus WoWo with the blend, by position in the chunk, chunks 1--7 of the 512
+validation windows at step 2000 (bars: $\pm2$ standard errors over windows). The sliding rule sees the previous
+chunk through each layer's own K/V for the nearest positions and helps only the first 32 bytes.}
+\end{figure}
+
+\section{Validation curves}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{rrrrrr}
+\toprule
+step & Transformer++ & + LastKV & Loom & + LastKV & WoWo \\
+\midrule
+\tablerows{tables/curves.tex}
+\bottomrule
+\end{tabular}
+\caption{Validation bits per byte on the first 64 of the 512 windows during training.}
+\end{table}
+
+\section{Implementation and tests}
+
+All models share one layer loop (attention is the only place where positions meet), so the five configurations
+differ only in what a layer carries and what it does before and after attention. On the GPU, each read of $\M$
+(MShift, MNorm and the probe products) and each write followed by the next static read are single Triton
+kernels; LastKV's chunk history is kept in place. The tests check that every architecture gives the logits,
+loss and gradients of the research code that trained the runs (float64, every LastKV path), that LastKV leaves
+the first chunk unchanged and changes the later ones, that running chunk by chunk without LastKV equals the
+whole-window model, causality, that every parameter receives a gradient, and that the Triton kernels match the
+PyTorch reference. Loaded into the released code, the step-5000 checkpoints give the logged validation numbers to
+within $2\cdot10^{-5}$ bits per byte.
+
+\end{document}

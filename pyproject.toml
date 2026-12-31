@@ -1,0 +1,26 @@
+[project]
+name = "wowo"
+version = "0.1.0"
+description = "WoWo: a Transformer whose only per-position state is a small matrix memory, with LastKV"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Rong Zhou", email = "rongzhou2025@gmail.com" }]
+requires-python = ">=3.10"
+dependencies = ["torch>=2.5", "numpy>=1.26"]
+
+[project.optional-dependencies]
+data = ["huggingface_hub>=0.20"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["wowo", "wowo.kernels"]

@@ -1,0 +1,31 @@
+{
+ "method": "train.py with the release code, 60 steps each on the paper's data; seconds per optimizer step (131072 bytes: 16 windows of 8192) averaged over steps 21-60; peak_gb: torch.cuda.max_memory_allocated over the run (training with the given micro-batch, plus a 64-window evaluation). One RTX 4090, PyTorch 2.16, bf16, CUDA graphs.",
+ "date": "2026-12-30",
+ "archs": {
+  "tpp": {
+   "sec_per_step": 0.92,
+   "micro_B": 4,
+   "peak_gb": 10.49
+  },
+  "tpp_lastkv": {
+   "sec_per_step": 1.103,
+   "micro_B": 4,
+   "peak_gb": 14.95
+  },
+  "loom": {
+   "sec_per_step": 1.283,
+   "micro_B": 2,
+   "peak_gb": 9.52
+  },
+  "loom_lastkv": {
+   "sec_per_step": 1.523,
+   "micro_B": 2,
+   "peak_gb": 10.6
+  },
+  "wowo": {
+   "sec_per_step": 1.515,
+   "micro_B": 2,
+   "peak_gb": 11.34
+  }
+ }
+}
