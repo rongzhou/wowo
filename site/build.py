@@ -267,6 +267,19 @@ fewer. WoWo's K/V per position and layer is 1152 numbers (8 heads; keys of 64 co
 rotary part, values of 64), slightly wider than the Transformer++'s 1024, so its cache is {kv_ratio}× smaller
 than the Transformer++'s: {kv_wowo} numbers against {kv_tpp}. (Just before a chunk boundary every layer holds two
 full chunks, so the cache peaks at {kv_peak}.)</p>
+<h3>The same rule from another side</h3>
+<p>The author arrived at nearly the same rule independently, shortly before LastKV was released (December 2026), in
+a study of LoomFormer whose notes and runs are dated 29 November 2026. LastKV starts from memory: keep one layer's
+K/V for old context. The starting point there was information: to predict the next byte, a position may need
+everything already worked out about earlier bytes, including what their higher layers concluded. In a Transformer,
+layer 5 sees earlier positions only as layer 5 saw them, never what layer 15 made of them. Letting every layer read
+the finished state of earlier chunks, and its own K/V only within the current chunk, gives LastKV's rule. The extreme
+version runs the layers on a slant (layer 5 of one chunk together with layer 6 of the chunk before it), so that every
+earlier chunk is read at the highest layer already finished. It uses everything available at each moment, but took
+about 1.4× LoomFormer's training time, and at that scale neither version clearly improved the loss. Reading the top layer's
+K/V from every layer goes back at least to <a href="#ref-lckv">LCKV</a>, and reading earlier positions' higher
+layers to the <a href="#ref-feedback">Feedback Transformer</a>. Seen from the two sides, saving K/V and using what
+higher layers computed are the same rule.</p>
 </section>
 
 <section>
@@ -375,6 +388,11 @@ step-5000 checkpoints give the logged validation numbers to within 0.00002 bits 
   Attention</em> (LoomFormer). arXiv:2611.30634, 2026.</li>
   <li id=ref-lastkv>Zefan Cai et al. <em>Last Layer Key-Value Cache is All You Need</em> (LastKV). 2026.
   <a href="https://github.com/Zefan-Cai/LastKV">github.com/Zefan-Cai/LastKV</a></li>
+  <li id=ref-lckv>Haoyi Wu, Kewei Tu. <em>Layer-Condensed KV Cache for Efficient Inference of Large Language
+  Models</em> (LCKV). ACL 2024. <a href="https://arxiv.org/abs/2405.10637">arXiv:2405.10637</a></li>
+  <li id=ref-feedback>Angela Fan, Thibaut Lavril, Edouard Grave, Armand Joulin, Sainbayar Sukhbaatar.
+  <em>Addressing Some Limitations of Transformers with Feedback Memory</em>. 2020.
+  <a href="https://arxiv.org/abs/2002.09402">arXiv:2002.09402</a></li>
 </ol>
 <pre class=bib><code>@misc{{zhou2026wowo,
   title  = {{WoWo: a Transformer without W_o, whose only state is a small matrix per position}},
@@ -451,6 +469,14 @@ LastKV 把序列切成块（这里是 1024 字节）。在当前块和前一块�
 WoWo 每个位置每层的 K/V 是 1152 个数（8 个头；键是 64 个内容数加 16 个旋转位置数，值是 64 个数），
 比 Transformer++ 的 1024 略宽，所以它的缓存比 Transformer++ 少 {kv_less}：{kv_wowo} 个数，对 {kv_tpp}。
 （在块边界之前，每层持有两个完整的块，所以缓存最多 {kv_peak}。）</p>
+<h3>从另一边得到的同一规则</h3>
+<p>作者在 LastKV 发布（2026 年 12 月）之前不久，独立得到了几乎相同的规则：那是一项 LoomFormer 研究，笔记和运行记录的日期是
+2026 年 11 月 29 日。LastKV 的出发点是显存：旧的上下文只保留一层的 K/V。那里的出发点是信息：预测下一个字节，可能需要关于更早字节
+已经算出的一切，包括它们的高层得出的结论。而在 Transformer 里，第 5 层看到的更早位置只是它们在第 5 层的样子，看不到第 15 层对它们的加工。
+让每一层读更早各块加工完的状态、只在当前块内用本层的 K/V，就得到 LastKV 的规则。极端版本把各层斜着推进（一块的第 5 层与前一块的第 6 层同时算），
+使每个更早的块都按已经算完的最高层读取。它在每一刻都用足了能用的信息，但训练时间约是 LoomFormer 的 1.4 倍；在那个规模上，两个版本都没有明显降低损失。
+让每一层读顶层 K/V 至少可以追溯到 <a href="#ref-lckv">LCKV</a>，读更早位置的高层则可以追溯到
+<a href="#ref-feedback">Feedback Transformer</a>。从这两边看，节省 K/V 和利用高层已算出的信息是同一条规则。</p>
 </section>
 
 <section>
@@ -544,6 +570,11 @@ LastKV 只改变它应改变的部分、Triton 内核与 PyTorch 参考实现一
   Attention</em>（LoomFormer）. arXiv:2611.30634, 2026.</li>
   <li id=ref-lastkv>Zefan Cai 等. <em>Last Layer Key-Value Cache is All You Need</em>（LastKV）. 2026.
   <a href="https://github.com/Zefan-Cai/LastKV">github.com/Zefan-Cai/LastKV</a></li>
+  <li id=ref-lckv>Haoyi Wu, Kewei Tu. <em>Layer-Condensed KV Cache for Efficient Inference of Large Language
+  Models</em>（LCKV）. ACL 2024. <a href="https://arxiv.org/abs/2405.10637">arXiv:2405.10637</a></li>
+  <li id=ref-feedback>Angela Fan, Thibaut Lavril, Edouard Grave, Armand Joulin, Sainbayar Sukhbaatar.
+  <em>Addressing Some Limitations of Transformers with Feedback Memory</em>. 2020.
+  <a href="https://arxiv.org/abs/2002.09402">arXiv:2002.09402</a></li>
 </ol>
 <pre class=bib><code>@misc{{zhou2026wowo,
   title  = {{WoWo: a Transformer without W_o, whose only state is a small matrix per position}},

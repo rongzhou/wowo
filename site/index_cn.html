@@ -114,6 +114,14 @@ LastKV 把序列切成块（这里是 1024 字节）。在当前块和前一块�
 WoWo 每个位置每层的 K/V 是 1152 个数（8 个头；键是 64 个内容数加 16 个旋转位置数，值是 64 个数），
 比 Transformer++ 的 1024 略宽，所以它的缓存比 Transformer++ 少 80%：27.1M 个数，对 134.2M。
 （在块边界之前，每层持有两个完整的块，所以缓存最多 44.8M。）</p>
+<h3>从另一边得到的同一规则</h3>
+<p>作者在 LastKV 发布（2026 年 12 月）之前不久，独立得到了几乎相同的规则：那是一项 LoomFormer 研究，笔记和运行记录的日期是
+2026 年 11 月 29 日。LastKV 的出发点是显存：旧的上下文只保留一层的 K/V。那里的出发点是信息：预测下一个字节，可能需要关于更早字节
+已经算出的一切，包括它们的高层得出的结论。而在 Transformer 里，第 5 层看到的更早位置只是它们在第 5 层的样子，看不到第 15 层对它们的加工。
+让每一层读更早各块加工完的状态、只在当前块内用本层的 K/V，就得到 LastKV 的规则。极端版本把各层斜着推进（一块的第 5 层与前一块的第 6 层同时算），
+使每个更早的块都按已经算完的最高层读取。它在每一刻都用足了能用的信息，但训练时间约是 LoomFormer 的 1.4 倍；在那个规模上，两个版本都没有明显降低损失。
+让每一层读顶层 K/V 至少可以追溯到 <a href="#ref-lckv">LCKV</a>，读更早位置的高层则可以追溯到
+<a href="#ref-feedback">Feedback Transformer</a>。从这两边看，节省 K/V 和利用高层已算出的信息是同一条规则。</p>
 </section>
 
 <section>
@@ -237,6 +245,11 @@ LastKV 只改变它应改变的部分、Triton 内核与 PyTorch 参考实现一
   Attention</em>（LoomFormer）. arXiv:2611.30634, 2026.</li>
   <li id=ref-lastkv>Zefan Cai 等. <em>Last Layer Key-Value Cache is All You Need</em>（LastKV）. 2026.
   <a href="https://github.com/Zefan-Cai/LastKV">github.com/Zefan-Cai/LastKV</a></li>
+  <li id=ref-lckv>Haoyi Wu, Kewei Tu. <em>Layer-Condensed KV Cache for Efficient Inference of Large Language
+  Models</em>（LCKV）. ACL 2024. <a href="https://arxiv.org/abs/2405.10637">arXiv:2405.10637</a></li>
+  <li id=ref-feedback>Angela Fan, Thibaut Lavril, Edouard Grave, Armand Joulin, Sainbayar Sukhbaatar.
+  <em>Addressing Some Limitations of Transformers with Feedback Memory</em>. 2020.
+  <a href="https://arxiv.org/abs/2002.09402">arXiv:2002.09402</a></li>
 </ol>
 <pre class=bib><code>@misc{zhou2026wowo,
   title  = {WoWo: a Transformer without W_o, whose only state is a small matrix per position},

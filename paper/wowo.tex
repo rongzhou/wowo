@@ -104,6 +104,20 @@ and initialized at $\tfrac12$. After $T$ positions a model with $L$ layers keeps
 instead of $LT$ (at most $T+2(L-1)C$ just before a chunk boundary). Training runs the chunks one after another
 through all layers, with gradients flowing through the shared K/V.
 
+\paragraph{The same rule from another side.} The author arrived at nearly the same rule independently, shortly
+before LastKV was released (December 2026), in a study of LoomFormer whose notes and runs are dated 29 November
+2026. LastKV starts from memory: keep one layer's K/V for old context. The starting point there was information:
+predicting the next byte may need everything already computed about earlier bytes, including what their higher
+layers concluded, yet in a Transformer layer $\ell$ sees earlier positions only as layer $\ell$ saw them. Reading,
+in every layer, the fully processed state of earlier chunks and the layer's own K/V only within the current chunk
+gives LastKV's rule. The extreme version computes the layers on a slant (layer $\ell$ of chunk $c$ runs together
+with layer $\ell+1$ of chunk $c-1$), so that a chunk $k$ back is read at layer $\min(\ell+k, L-1)$, the highest
+layer already finished: it uses all the information available at each step, but took about $1.4\times$
+LoomFormer's training time, and at that scale neither version clearly improved the loss. Reading the top layer's K/V from
+every layer goes back at least to LCKV \cite{lckv}, and reading earlier positions' higher layers to the Feedback
+Transformer \cite{feedback}. Seen from the two sides, saving K/V and using what higher layers computed are the
+same rule.
+
 \section{WoWo}
 
 \begin{figure}[t]
@@ -286,6 +300,10 @@ tests that check each architecture against its equations are released under the 
 attention. arXiv:2611.30634, 2026.
 \bibitem{lastkv} Zefan Cai et al. Last layer key-value cache is all you need. 2026.
 \url{https://github.com/Zefan-Cai/LastKV}.
+\bibitem{lckv} Haoyi Wu, Kewei Tu. Layer-condensed KV cache for efficient inference of large language models.
+ACL 2024. arXiv:2405.10637.
+\bibitem{feedback} Angela Fan, Thibaut Lavril, Edouard Grave, Armand Joulin, Sainbayar Sukhbaatar. Addressing
+some limitations of Transformers with feedback memory. arXiv:2002.09402, 2020.
 \end{thebibliography}
 
 \appendix
