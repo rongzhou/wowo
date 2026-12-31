@@ -1,0 +1,405 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:#000}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:Figtree,"Noto Sans CJK SC",sans-serif;
+  font-variant-numeric:tabular-nums}
+.a{position:absolute}
+.mono{font-family:"DejaVu Sans Mono","Noto Sans CJK SC",monospace}
+sub{font-size:.58em;vertical-align:-.16em;line-height:0}
+i{font-style:italic}
+</style>
+<script src="data.js"></script>
+</head><body><div id="stage"></div>
+<script>
+// ---------- helpers ----------
+const CN = location.search.includes('lang=cn');
+const Z = (en, cn) => CN ? cn : en;
+if (CN) document.documentElement.lang = 'zh-CN';
+const C = {paper:'#f6f4ef', grid:'rgba(20,20,20,.05)', dark:'#0b0b0c', gridD:'rgba(255,255,255,.045)',
+  ink:'#151515', ink2:'#76726b', org:'#ee6a2c', blue:'#2a7de1', blueD:'#1d5fb3', blueL:'#8dbaf0',
+  gray:'#cdc8be', grayD:'#9a958c', chip:'#34332f'};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eo = x => 1 - Math.pow(1 - x, 3);
+const L = (a, b, u) => a + (b - a) * u;
+const rnd = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const fade = (s, t0, d = .5) => eo(P(s, t0, t0 + d));
+const live = (s, a, b, d = .45) => eo(P(s, a, a + d)) * (1 - io(P(s, b - d, b)));   // in at a, out by b
+const Wo = 'W<sub>o</sub>';
+
+function tx(x, y, html, o = {}) {
+  const al = o.al || 'l';
+  const pos = al === 'c' ? `left:${x - 1000}px;width:2000px;text-align:center;`
+            : al === 'r' ? `left:${x - 2000}px;width:2000px;text-align:right;`
+            : `left:${x}px;` + (o.width ? `width:${o.width}px;` : '');
+  const ws = o.width ? 'normal' : 'nowrap';
+  const org = al === 'c' ? '50% 50%' : al === 'r' ? '100% 50%' : '0 50%';
+  return `<div class="a${o.mono ? ' mono' : ''}" style="${pos}top:${y}px;font-size:${o.size || 32}px;` +
+    `font-weight:${o.w || 400};color:${o.c || C.ink};opacity:${o.op ?? 1};letter-spacing:${o.ls || 0}em;` +
+    `line-height:${o.lh || 1.18};white-space:${ws};font-style:${o.it ? 'italic' : 'normal'};` +
+    `transform:translate(${o.tx || 0}px,${o.ty || 0}px) scale(${o.sc ?? 1});transform-origin:${org}">${html}</div>`;
+}
+function words(str, s, t0, o = {}) {
+  const st = o.st ?? .07, d = o.d ?? .55, dy = o.dy ?? 26, ws = CN ? str.split('|') : str.split(' '), gap = CN ? 0 : .26;
+  return ws.map((w, i) => {
+    const u = eo(P(s, t0 + i * st, t0 + i * st + d));
+    return `<span style="display:inline-block;opacity:${u};transform:translateY(${(1 - u) * dy}px);` +
+      `margin-right:${i < ws.length - 1 ? gap : 0}em">${w}</span>`;
+  }).join('');
+}
+const svg = inner => `<svg class="a" style="left:0;top:0" width="1920" height="1080" viewBox="0 0 1920 1080">${inner}</svg>`;
+function R(x, y, w, h, o = {}) {
+  return `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" rx="${o.rx ?? 6}" ` +
+    `fill="${o.f || 'none'}" fill-opacity="${o.fo ?? 1}" stroke="${o.s || 'none'}" stroke-width="${o.sw || 1.5}" ` +
+    `stroke-opacity="${o.so ?? 1}" opacity="${o.op ?? 1}"/>`;
+}
+const path = (d, u, o = {}) => `<path d="${d}" fill="none" stroke="${o.s || C.grayD}" stroke-width="${o.sw || 2.5}" ` +
+  `stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="${o.dash ? o.dash : '1'}" ` +
+  `stroke-dashoffset="${o.dash ? 0 : 1 - u}" opacity="${o.op ?? (o.dash ? u : 1)}"/>`;
+const circle = (x, y, r, o = {}) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${o.f || 'none'}" stroke="${o.s || 'none'}" stroke-width="${o.sw || 2}" opacity="${o.op ?? 1}"/>`;
+
+function header(s, num, label, title, o = {}) {
+  return tx(120, 86, `${num} &nbsp;·&nbsp; ${label}`, {mono: 1, size: 20, c: C.ink2, ls: .12, op: fade(s, .1)}) +
+    tx(116, 116, words(title, s, .2, {st: .06}), {size: o.size || 84, w: 700, ls: -.02});
+}
+function sub(s, t, t0 = .9) { return tx(120, 222, t, {mono: 1, size: 20, c: C.ink2, op: fade(s, t0)}); }
+
+// a vector of 8 segments (8 heads x 64)
+function vec(x, y, seg, gap, h, u, o = {}) {
+  let r = '';
+  for (let i = 0; i < 8; i++) {
+    const v = eo(P(u, i / 10, i / 10 + .3));
+    r += R(x + i * (seg + gap), y, seg * v, h, {f: o.f || C.org, fo: o.fo ?? .9, s: o.s, sw: o.sw, rx: 5, op: o.op ?? 1});
+  }
+  return r;
+}
+// the matrix M: rows of 64 numbers, with faint dividers every 8
+function mrow(x, y, w, h, a, o = {}) {
+  let r = R(x, y, w, h, {f: o.f || C.blue, fo: a, s: C.blue, so: .55, sw: 1.2, rx: 4, op: o.op ?? 1});
+  if (h > 9) for (let k = 1; k < 8; k++) r += `<line x1="${x + k * w / 8}" y1="${y + 3}" x2="${x + k * w / 8}" y2="${y + h - 3}" stroke="${C.blue}" stroke-opacity=".22" opacity="${o.op ?? 1}"/>`;
+  return r;
+}
+const chipTxt = (x, y, w, h, t, op = 1) => tx(x + w / 2, y + h / 2 - 11, t, {al: 'c', mono: 1, size: 17, c: '#fff', op});
+
+// ---------- scenes ----------
+function s1(s) {   // cold open, dark
+  const k = io(P(s, 4.0, 4.8)), dim = 1 - .7 * k, up = -50 * k;
+  const u = eo(P(s, 1.6, 2.5));
+  return tx(960, 330 + up, words(Z('Every Transformer layer ends with', '每一层&nbsp;|Transformer，|最后都有一个'), s, .3), {al: 'c', size: 62, c: '#e9e7e2', op: dim}) +
+    tx(960, 418 + up, Wo, {al: 'c', size: 230, w: 700, c: '#fff', op: u * dim, sc: L(.9, 1, u)}) +
+    tx(960, 702 + up, Z(`the output projection &nbsp;·&nbsp; 512 × 512 &nbsp;·&nbsp; in every layer`, `输出投影 &nbsp;·&nbsp; 512 × 512 &nbsp;·&nbsp; 每层一个`),
+      {al: 'c', mono: 1, size: 22, c: '#8c8a85', ls: .06, op: fade(s, 2.7) * dim}) +
+    tx(960, 790, words(Z('What if it didn’t need one?', '如果它|根本不需要呢？'), s, 4.5, {st: .1}), {al: 'c', size: 72, w: 700, c: C.blueL});
+}
+
+function s2(s) {   // Transformer++
+  const X0 = 380, Y0 = 340, SG = 145, GP = 6, BH = 54;
+  const cx = i => X0 + i * (SG + GP) + SG / 2;
+  const WX = 845, WY = 660, WS = 230;
+  let g = vec(X0, Y0, SG, GP, BH, P(s, .8, 1.9));
+  // attention: x -> heads
+  const uh = P(s, 2.2, 3.2);
+  for (let i = 0; i < 8; i++) {
+    g += path(`M${cx(i)},${Y0 + BH + 42} V514`, eo(P(uh, i / 14, i / 14 + .45)), {s: C.grayD, sw: 2});
+    const v = eo(P(uh, .3 + i / 20, .7 + i / 20));
+    g += R(cx(i) - 55, 520, 110, 50, {f: C.chip, op: v, rx: 8});
+  }
+  // heads -> W_o
+  const uw = P(s, 3.8, 4.9);
+  for (let i = 0; i < 8; i++)
+    g += path(`M${cx(i)},576 C${cx(i)},625 ${WX + (i + .5) * WS / 8},610 ${WX + (i + .5) * WS / 8},${WY - 6}`, eo(P(uw, 0, .6)), {s: C.grayD, sw: 2});
+  const vw = eo(P(uw, .35, 1));
+  for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++)
+    g += `<rect x="${WX + c * WS / 16}" y="${WY + r * WS / 16}" width="${WS / 16 - 1}" height="${WS / 16 - 1}" fill="${C.ink}" fill-opacity="${(.06 + .3 * rnd(r * 16 + c)) * vw}"/>`;
+  g += R(WX, WY, WS, WS, {s: C.ink, sw: 2, rx: 2, op: vw});
+  // back into x
+  const ub = P(s, 5.7, 6.8);
+  g += path(`M${WX - 8},${WY + WS / 2} H300 V${Y0 + BH / 2 + 22}`, eo(ub), {s: C.org, sw: 3});
+  g += circle(300, Y0 + BH / 2, 22, {s: C.org, sw: 3, op: eo(P(ub, .7, 1))});
+  g += path(`M323,${Y0 + BH / 2} H${X0 - 6}`, eo(P(ub, .8, 1)), {s: C.org, sw: 3});
+  let h = svg(g);
+  for (let i = 0; i < 8; i++) h += chipTxt(cx(i) - 55, 520, 110, 50, `h${i + 1}`, eo(P(uh, .3 + i / 20, .7 + i / 20)));
+  h += tx(300, Y0 + BH / 2 - 21, '+', {al: 'c', size: 36, w: 700, c: C.org, op: eo(P(ub, .7, 1))});
+  h += tx(1606, Y0 - 6, 'x', {size: 56, it: 1, c: C.org, op: fade(s, 1.2)});
+  h += tx(X0, Y0 + BH + 14, Z('512 numbers per position &nbsp;·&nbsp; the residual stream', '每个位置 512 个数 &nbsp;·&nbsp; 残差流'), {mono: 1, size: 19, c: C.ink2, op: fade(s, 1.6)});
+  h += tx(1600, 522, Z('attention:<br>8 heads × 64 numbers', '注意力：<br>8 个头 × 64 个数'), {mono: 1, size: 19, c: C.ink2, lh: 1.35, op: fade(s, 3.2)});
+  h += tx(WX + WS + 40, WY + 40, Wo, {size: 70, w: 700, op: fade(s, 4.6)});
+  h += tx(WX + WS + 42, WY + 135, Z('512 × 512 = 262,144 weights', '512 × 512 = 262,144 个权重'), {mono: 1, size: 21, c: C.ink2, op: fade(s, 4.9)});
+  h += tx(960, 935, words(Z(`8 heads → mixed by ${Wo} → added back into x`, `8 个头&nbsp;|→ 由 ${Wo} 混合&nbsp;|→ 加回 x`), s, 7.0, {st: .06}), {al: 'c', size: 36, c: C.ink2});
+  return header(s, '01', Z('THE USUAL LAYER', '普通的一层'), 'Transformer++') + h;
+}
+
+const MX = 900, MY = 300, MW = 768;
+const WR = [.15, .9, .35, .1, .6, .2, .05, .8, .3, .12, .7, .25, .08, .45, .18, .55];
+const KR = [.7, .1, .2, .85, .3, .05, .5, .15, .9, .25, .1, .6, .35, .05, .75, .2];
+
+function s3(s) {   // LoomFormer
+  let g = vec(160, 330, 66, 4, 40, P(s, .5, 1.3));
+  const read = live(s, 2.6, 6.0), write = live(s, 6.2, 12.5, .5);
+  const hl = P(s, 3.0, 3.7) * (1 - P(s, 5.5, 6.0));
+  const fl = P(s, 7.7, 8.3) * (1 - P(s, 9.6, 10.3));
+  for (let r = 0; r < 16; r++) {
+    const ua = eo(P(s, .9 + r * .05, 1.5 + r * .05));
+    const a = .12 + .6 * WR[r] * hl + .62 * KR[r] * fl;
+    g += `<g transform="translate(${(1 - ua) * 60},0)">` + mrow(MX, MY + r * 28, MW, 22, a, {op: ua}) + '</g>';
+    g += circle(MX - 30, MY + r * 28 + 11, 3 + 9 * WR[r], {f: C.ink, op: eo(P(s, 2.7 + r * .04, 3.1 + r * .04)) * (1 - P(s, 5.6, 6.0))});
+    g += circle(MX + MW + 30, MY + r * 28 + 11, 3 + 9 * KR[r], {f: C.blue, op: eo(P(s, 6.6 + r * .04, 7.0 + r * .04)) * (1 - P(s, 10.4, 10.9))});
+  }
+  // read result
+  const ur = eo(P(s, 3.9, 4.5)) * (1 - P(s, 5.6, 6.0));
+  g += R(MX, 790, MW * ur, 22, {f: C.blue, fo: .75, rx: 4});
+  // write: content c and its copies flying up into the rows
+  const uc = eo(P(s, 6.3, 6.8)) * (1 - P(s, 10.4, 10.9));
+  g += R(MX, 790, MW, 22, {f: C.chip, rx: 4, op: uc});
+  for (let r = 0; r < 16; r++) {
+    const m = io(P(s, 7.0 + r * .025, 7.8 + r * .025));
+    if (m > 0 && m < 1) g += R(MX, L(790, MY + r * 28, m), MW, 22, {f: C.chip, fo: .25 + .5 * KR[r], rx: 4, op: 1 - m * .6});
+  }
+  let h = svg(g);
+  h += tx(126, 324, 'x', {size: 40, it: 1, c: C.org, op: fade(s, .6)});
+  h += tx(160, 382, Z(`as before, with ${Wo}`, `和原来一样，带 ${Wo}`), {mono: 1, size: 18, c: C.ink2, op: fade(s, .9)});
+  h += tx(MX, 236, 'M', {size: 46, w: 700, c: C.blue, op: fade(s, 1.0)});
+  h += tx(MX + 52, 254, Z('16 rows × 64 numbers, per position', '每个位置 16 行 × 64 个数'), {mono: 1, size: 19, c: C.ink2, op: fade(s, 1.3)});
+  h += tx(MX - 30, 268, Z('probe', '探针'), {al: 'c', mono: 1, size: 17, c: C.ink, op: fade(s, 2.8) * (1 - P(s, 5.6, 6.0))});
+  h += tx(MX + MW + 30, 268, Z('key', '键'), {al: 'c', mono: 1, size: 17, c: C.blue, op: fade(s, 6.7) * (1 - P(s, 10.4, 10.9))});
+  h += tx(MX, 824, Z('weighted sum of the rows → 64 numbers: a query, key or value', '各行加权求和 → 64 个数：一个查询、键或值'), {mono: 1, size: 18, c: C.ink2, op: ur});
+  h += tx(MX, 824, Z('c: one head’s 64 outputs, added to every row', 'c：一个头的 64 个输出，加到每一行'), {mono: 1, size: 18, c: C.ink2, op: uc});
+  h += tx(160, 470, Z('Read with a probe', '用探针读'), {size: 42, w: 700, op: read});
+  h += tx(160, 528, Z('One weight per row. The read is the weighted sum of the rows.', '每行一个权重，读出的是各行的加权和。'), {size: 27, c: C.ink2, width: 620, op: read});
+  h += tx(160, 470, Z('Write with a key', '用键写'), {size: 42, w: 700, op: write});
+  h += tx(160, 528, Z('The output is added to every row, scaled by that row’s weight.', '输出加到每一行上，按该行的权重缩放。'), {size: 27, c: C.ink2, width: 620, op: write});
+  h += tx(960, 950, words(Z(`LoomFormer reads q, k, v out of M and writes into M, but still keeps x and ${Wo}.`, `LoomFormer 从 M 读出 q、k、v，|也写回 M，|但仍保留 x 和 ${Wo}。`), s, 10.2, {st: .045}), {al: 'c', size: 31, c: C.ink2});
+  return header(s, '02', Z('A MATRIX NEXT TO THE VECTOR', '向量旁边多一个矩阵'), 'LoomFormer') + sub(s, 'arXiv 2611.30634') + h;
+}
+
+function s4(s) {   // WoWo
+  const dim = 1 - .88 * io(P(s, 13.9, 14.5));
+  const grow = io(P(s, 1.4, 2.6));
+  const pitch = L(28, 19.6, grow), rh = L(22, 14, grow);
+  let g = '';
+  // x and W_o leave
+  const gone = 1 - P(s, 1.1, 1.7), strike = eo(P(s, .45, 1.0));
+  g += vec(160, 330, 66, 4, 40, 1, {op: gone});
+  g += path('M150,350 H730', strike, {s: C.ink, sw: 3, op: gone});
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++)
+    g += `<rect x="${160 + c * 11}" y="${410 + r * 11}" width="10" height="10" fill="${C.ink}" fill-opacity="${(.06 + .3 * rnd(r * 16 + c)) * gone}"/>`;
+  g += R(160, 410, 88, 88, {s: C.ink, sw: 2, rx: 2, op: gone});
+  g += path('M150,508 L258,400', strike, {s: C.ink, sw: 3, op: gone});
+  // heads writing: each head j lights the rows with its own key
+  const T = j => 7.0 + j * .38;
+  const flash = j => P(s, T(j) + .45, T(j) + .65) * (1 - P(s, T(j) + .9, T(j) + 1.5));
+  const n = 16 + Math.round(8 * grow);
+  for (let r = 0; r < 24; r++) {
+    const ua = r < 16 ? 1 : eo(P(grow, (r - 16) / 10, (r - 16) / 10 + .3));
+    let a = .12;
+    for (let j = 0; j < 8; j++) a += .7 * Math.pow(rnd(j * 31 + r * 7), 2.2) * flash(j);
+    if (r < 16 || ua > 0) g += mrow(MX, MY + r * pitch, MW, rh, Math.min(a, .85), {op: ua * dim});
+  }
+  // step a: eight static reads fly to the vector
+  const VX = 160, VY = 470;
+  for (let i = 0; i < 8; i++) {
+    const t0 = 3.1 + i * .2, m = io(P(s, t0, t0 + .65)), keep = 1 - P(s, 10.4, 10.9);
+    if (m <= 0) continue;
+    const x = L(MX, VX + i * 70, m), y = L(MY + i * 58, VY, m), w = L(MW, 66, m), hh = L(14, 40, m);
+    g += R(x, y, w, hh, {f: m < 1 ? C.blue : C.org, fo: m < 1 ? .45 : .85, rx: 5, op: keep * dim});
+  }
+  // step b: heads
+  const uh = live(s, 6.3, 10.9);
+  for (let j = 0; j < 8; j++) {
+    const hx = 160 + j * 70, hy = 640, m = io(P(s, T(j), T(j) + .5));
+    g += R(hx, hy, 62, 40, {f: C.chip, rx: 7, op: uh * (1 - .75 * (m >= 1)) * dim});
+    if (m > 0 && m < 1) g += R(L(hx, MX + MW / 2 - 31, m), L(hy, MY + 220, m), 62, 40, {f: C.chip, rx: 7, op: (1 - m * .5) * dim});
+  }
+  // key dots of the head being written
+  const cur = clamp(Math.floor((s - 7.0) / .38), 0, 7), kd = live(s, 7.0, 10.6, .3);
+  for (let r = 0; r < 24; r++) g += circle(MX + MW + 26, MY + r * 19.6 + 7, 2 + 8 * Math.pow(rnd(cur * 31 + r * 7), 2.2), {f: C.blue, op: kd * dim});
+  // step c: W_o's weights go to the FFN
+  const uc = live(s, 10.8, 14.0);
+  const mv = io(P(s, 11.6, 12.4)), wide = io(P(s, 12.3, 12.9));
+  g += R(300, 640, L(280, 380, wide), 70, {f: C.ink, fo: .08, s: C.ink, sw: 2, rx: 8, op: uc * dim});
+  if (mv < 1) g += R(L(160, 300 + 140, mv), L(640, 655, mv), L(90, 40, mv), L(70, 40, mv), {f: C.grayD, fo: .5, s: C.ink, sw: 1.5, rx: 4, op: uc * (1 - mv * .8) * dim});
+  let h = svg(g);
+  h += tx(126, 324, 'x', {size: 40, it: 1, c: C.org, op: fade(s, 0, .01) * gone});
+  h += tx(270, 436, Wo, {size: 40, w: 700, op: gone});
+  h += tx(MX, 236, 'M', {size: 46, w: 700, c: C.blue, op: dim});
+  h += tx(MX + 52, 254, Z('16 rows × 64 numbers, per position', '每个位置 16 行 × 64 个数'), {mono: 1, size: 19, c: C.ink2, op: (1 - grow) * dim});
+  h += tx(MX + 52, 254, Z('24 rows × 64 numbers: the only state', '24 行 × 64 个数：唯一的状态'), {mono: 1, size: 19, c: C.ink2, op: grow * dim});
+  const ua = live(s, 2.7, 6.2), ub = live(s, 6.3, 10.7), ucc = live(s, 10.8, 14.0);
+  h += tx(160, 300, Z('The vector is a fixed read of M', '向量变成对 M 的固定读出'), {size: 40, w: 700, op: ua * dim});
+  h += tx(160, 356, Z('8 static probes read 8 × 64 = 512 numbers.', '8 个静态探针读出 8 × 64 = 512 个数。'), {size: 26, c: C.ink2, width: 640, op: ua * dim});
+  h += tx(160, 520, Z('what each layer works on', '每层处理的就是它'), {mono: 1, size: 18, c: C.ink2, op: fade(s, 4.8) * (1 - P(s, 10.4, 10.9)) * dim});
+  h += tx(160, 300, Z('Each head writes with its own key', '每个头用自己的键写入'), {size: 40, w: 700, op: ub * dim});
+  h += tx(160, 356, Z(`The key decides where each head’s output lands in M. That was ${Wo}’s job.`, `键决定每个头的输出落在 M 的哪里，<br>这原本是 ${Wo} 的工作。`), {size: 26, c: C.ink2, width: 640, op: ub * dim});
+  for (let j = 0; j < 8; j++) h += chipTxt(160 + j * 70, 640, 62, 40, `h${j + 1}`, uh * (1 - .75 * (P(s, T(j), T(j) + .5) >= 1)) * dim);
+  h += tx(160, 300, Z(`So ${Wo} is gone`, `所以 ${Wo} 去掉了`), {size: 40, w: 700, op: ucc * dim});
+  h += tx(160, 356, Z(`Its 262,144 weights per layer go to a wider FFN. Total: 50.6M parameters, the same as Transformer++.`, `每层的 262,144 个权重给了更宽的 FFN，<br>总参数 5060 万，与 Transformer++ 相同。`), {size: 26, c: C.ink2, width: 640, op: ucc * dim});
+  h += tx(L(440, 490, wide), 660, 'FFN', {al: 'c', size: 28, w: 700, op: ucc * dim});
+  h += tx(160, 668, Wo, {size: 26, w: 700, op: ucc * (1 - mv) * dim});
+  // the name
+  const n1 = live(s, 14.1, 15.6, .4), n2 = fade(s, 15.4, .6);
+  h += tx(960, 380, `w/o ${Wo}`, {al: 'c', size: 170, w: 700, op: n1, sc: L(.94, 1, eo(P(s, 14.1, 14.7)))});
+  h += tx(960, 360, 'WoWo', {al: 'c', size: 210, w: 700, c: C.blue, op: n2, sc: L(.92, 1, n2)});
+  h += tx(960, 640, Z('every layer identical &nbsp;·&nbsp; only M passes from layer to layer', '每层完全相同 &nbsp;·&nbsp; 层与层之间只传递 M'), {al: 'c', mono: 1, size: 24, c: C.ink2, op: fade(s, 16.0)});
+  return `<div style="opacity:${dim}">` + header(s, '03', Z('ONLY THE MATRIX', '只留矩阵'), 'WoWo') + '</div>' + h;
+}
+
+function s5(s) {   // LastKV
+  const GX = 470, GY = 316, CW = 130, CH = 54, G = 14;
+  const lab = CN ? ['第 16 层', '第 15 层', '⋯', '第 2 层', '第 1 层'] : ['layer 16', 'layer 15', '⋯', 'layer 2', 'layer 1'];
+  const cut = io(P(s, 4.2, 5.4));
+  let g = '';
+  for (let c = 0; c < 8; c++) for (let r = 0; r < 5; r++) {
+    const x = GX + c * (CW + G), y = GY + r * (CH + G);
+    if (r === 2) continue;
+    const u = eo(P(s, .9 + c * .28 + r * .04, 1.3 + c * .28 + r * .04));
+    g += R(x, y, CW, CH, {s: C.gray, sw: 1.5, rx: 8, op: fade(s, .4)});
+    let a = u;
+    if (r > 0 && c <= 5) a = u * (1 - cut);
+    if (r > 0 && c === 6) a = u * (1 - .55 * cut);
+    const col = r === 0 ? (cut > 0 ? C.blueD : C.blue) : C.blue;
+    g += R(x, y, CW, CH, {f: col, fo: .92, rx: 8, op: a});
+  }
+  g += path(`M${GX},675 H${GX + 8 * CW + 7 * G}`, fade(s, 1.0), {s: C.gray, sw: 2});
+  // bars
+  const ub = P(s, 7.8, 9.4);
+  g += R(720, 800, 880 * eo(P(ub, 0, .6)), 40, {f: C.gray, rx: 6});
+  g += R(720, 860, 880 * 27.13 / 134.22 * eo(P(ub, .35, .9)), 40, {f: C.blue, rx: 6});
+  let h = svg(g);
+  for (let c = 0; c < 8; c++) for (let r = 0; r < 5; r++) {
+    const x = GX + c * (CW + G), y = GY + r * (CH + G);
+    const u = eo(P(s, .9 + c * .28 + r * .04, 1.3 + c * .28 + r * .04));
+    if (r === 2) { h += tx(x + CW / 2, y + 8, '⋯', {al: 'c', size: 30, c: C.grayD, op: fade(s, .6)}); continue; }
+    let a = u;
+    if (r > 0 && c <= 5) a = u * (1 - cut);
+    h += tx(x + CW / 2, y + 15, r > 0 && c === 6 && cut > .5 ? Z('mix', '混合') : 'KV', {al: 'c', mono: 1, size: 18, w: 700, c: '#fff', op: a});
+  }
+  for (let r = 0; r < 5; r++) if (r !== 2)
+    h += tx(450, GY + r * (CH + G) + 15, lab[r], {al: 'r', mono: 1, size: 19, w: r === 0 && cut > .5 ? 700 : 400, c: r === 0 && cut > .5 ? C.blueD : C.ink2, op: fade(s, .5)});
+  h += tx(GX, 686, Z('← older chunks (1024 bytes each)', '← 更早的块（每块 1024 字节）'), {mono: 1, size: 18, c: C.ink2, op: fade(s, 1.2)});
+  h += tx(GX + 8 * CW + 7 * G, 686, Z('current chunk', '当前块'), {al: 'r', mono: 1, size: 18, c: C.ink2, op: fade(s, 1.2)});
+  h += tx(GX, 726, Z('Standard: every layer keeps K/V for the whole past.', '标准做法：每一层都为全部历史保留 K/V。'), {size: 28, c: C.ink, op: live(s, 2.0, 4.6)});
+  h += tx(GX, 726, Z('LastKV: only the last layer keeps the whole past.', 'LastKV：只有最后一层保留全部历史。'), {size: 28, w: 700, c: C.blueD, op: live(s, 5.0, 7.6)});
+  h += tx(690, 806, 'Transformer++', {al: 'r', size: 26, op: fade(s, 7.8)});
+  h += tx(690, 866, 'WoWo', {al: 'r', size: 26, w: 700, op: fade(s, 8.1)});
+  h += tx(1616, 806, Z('134.2M', '1.342 亿'), {mono: 1, size: 24, op: fade(s, 8.4)});
+  h += tx(720 + 880 * 27.13 / 134.22 + 16, 866, Z('27.1M', '2710 万'), {mono: 1, size: 24, op: fade(s, 8.8)});
+  h += tx(1070, 862, Z('4.9× fewer K/V numbers', 'K/V 数量少 4.9 倍'), {size: 34, w: 700, c: C.blue, op: fade(s, 9.4)});
+  h += tx(720, 916, Z('K/V numbers kept after 8192 bytes', '8192 字节后保留的 K/V 数'), {mono: 1, size: 18, c: C.ink2, op: fade(s, 8.4)});
+  return header(s, '04', '+ LASTKV', Z('Old K/V from one layer only', '旧的 K/V&nbsp;|只保留一层'), {size: 78}) + sub(s, 'LastKV (Cai et al., 2026)') + h;
+}
+
+const ORDER = ['tpp', 'tpp_lastkv', 'loom', 'loom_lastkv', 'wowo'];
+function s6(s) {   // results
+  const A = live(s, .6, 7.9), B = fade(s, 8.0);
+  let g = '', h = '';
+  // part A: bars
+  ORDER.forEach((k, i) => {
+    const y = 316 + i * 82, v = DATA[k].bpb, u = eo(P(s, 1.0 + i * .35, 1.9 + i * .35));
+    g += R(690, y, 1500 * v * u, 50, {f: k === 'wowo' ? C.blue : C.gray, rx: 6, op: A});
+    h += tx(660, y + 8, DATA[k].label, {al: 'r', size: 29, w: k === 'wowo' ? 700 : 400, op: A * fade(s, .8 + i * .35)});
+    h += tx(690 + 1500 * v * u + 16, y + 9, (v * u).toFixed(3), {mono: 1, size: 25, w: k === 'wowo' ? 700 : 400, op: A * (u > 0)});
+  });
+  h += tx(690, 734, Z('validation bits per byte at step 5000 &nbsp;·&nbsp; lower is better', '第 5000 步的验证每字节比特 &nbsp;·&nbsp; 越低越好'), {mono: 1, size: 18, c: C.ink2, op: A * fade(s, 2.6)});
+  h += tx(690, 790, Z('Better than LoomFormer + LastKV on <b>498 of 512</b> windows,', '512 个验证窗口中，<b>498 个</b>优于 LoomFormer + LastKV，'), {size: 32, op: A * fade(s, 4.0)});
+  h += tx(690, 834, Z('better than Transformer++ on <b>all 512</b>.', '<b>全部 512 个</b>优于 Transformer++。'), {size: 32, op: A * fade(s, 4.5)});
+  // part B: curves over training time
+  const PX = 260, PY = 300, PW = 1360, PH = 520, X1 = 2.2, Y0 = .5, Y1 = .9;
+  const px = th => PX + th / X1 * PW, py = b => PY + (Y1 - b) / (Y1 - Y0) * PH;
+  const clock = L(0, X1, io(P(s, 8.7, 13.2)));
+  g += `<defs><clipPath id="pc"><rect x="${PX}" y="${PY}" width="${PW}" height="${PH}"/></clipPath></defs>`;
+  for (const b of [.5, .6, .7, .8, .9]) {
+    g += `<line x1="${PX}" x2="${PX + PW}" y1="${py(b)}" y2="${py(b)}" stroke="#000" stroke-opacity="${.07 * B}"/>`;
+    h += tx(PX - 16, py(b) - 11, b.toFixed(2), {al: 'r', mono: 1, size: 17, c: C.ink2, op: B});
+  }
+  for (const th of [0, .5, 1, 1.5, 2]) h += tx(px(th), PY + PH + 12, String(th), {al: 'c', mono: 1, size: 17, c: C.ink2, op: B});
+  h += tx(PX + PW / 2, PY + PH + 44, Z('training time, hours on one RTX 4090', '训练时间（小时，一块 RTX 4090）'), {al: 'c', mono: 1, size: 18, c: C.ink2, op: B});
+  h += tx(PX, PY - 36, Z('validation bits per byte (first 64 windows)', '验证每字节比特（前 64 个窗口）'), {mono: 1, size: 18, c: C.ink2, op: B});
+  const curve = k => DATA[k].evals.map(([st, b]) => [st * DATA[k].sps / 3600, b]);
+  const at = (k, th) => { const c = curve(k); for (let i = 1; i < c.length; i++) if (c[i][0] >= th) { const u = (th - c[i - 1][0]) / (c[i][0] - c[i - 1][0]); return L(c[i - 1][1], c[i][1], u); } return null; };
+  let lines = '';
+  for (const k of ORDER) {
+    const c = curve(k), pts = [];
+    for (const [th, b] of c) { if (th > clock) break; pts.push([th, b]); }
+    if (pts.length && clock < c[c.length - 1][0] && clock > pts[pts.length - 1][0]) pts.push([clock, at(k, clock)]);
+    if (pts.length > 1) lines += `<polyline points="${pts.map(([a, b]) => `${px(a).toFixed(1)},${py(b).toFixed(1)}`).join(' ')}" fill="none" stroke="${k === 'wowo' ? C.blue : C.grayD}" stroke-width="${k === 'wowo' ? 5 : 2.6}" stroke-linejoin="round" stroke-linecap="round" opacity="${k === 'wowo' ? 1 : .75}"/>`;
+  }
+  g += `<g clip-path="url(#pc)" opacity="${B}">${lines}</g>`;
+  const tEq = 5000 * DATA.tpp.sps / 3600;
+  const eq = clamp((clock - tEq) / .12);
+  g += `<line x1="${px(tEq)}" x2="${px(tEq)}" y1="${PY}" y2="${PY + PH}" stroke="${C.ink}" stroke-width="2" stroke-dasharray="7 7" opacity="${eq * B}"/>`;
+  h += tx(px(tEq) + 14, PY + 4, Z('Transformer++ finishes 5000 steps', 'Transformer++ 跑完 5000 步'), {mono: 1, size: 18, c: C.ink, op: eq * B});
+  const ends = c => c[c.length - 1];
+  const lw = curve('wowo'), lt = curve('tpp'), ltl = curve('tpp_lastkv');
+  h += tx(px(ends(lw)[0]) + 12, py(ends(lw)[1]) - 16, 'WoWo', {size: 26, w: 700, c: C.blue, op: B * (clock >= ends(lw)[0])});
+  h += tx(px(ends(ltl)[0]) + 12, py(ends(ltl)[1]) - 14, 'Transformer++ + LastKV', {size: 21, c: C.grayD, op: B * (clock >= ends(ltl)[0])});
+  h += tx(px(ends(lt)[0]) + 14, py(ends(lt)[1]) + 12, 'Transformer++', {size: 21, c: C.grayD, op: B * (clock >= ends(lt)[0])});
+  h += tx(px(ends(lw)[0]) + 14, py(ends(lw)[1]) - 52, 'LoomFormer (± LastKV)', {size: 20, c: C.grayD, op: B * (clock >= 2.1)});
+  // equal-time callout
+  const ue = fade(s, 13.4, .5) * B, bw = at('wowo', tEq), bt = DATA.tpp.evals[DATA.tpp.evals.length - 1][1];
+  g += circle(px(tEq), py(bw), 9, {f: C.blue, op: ue}) + circle(px(tEq), py(bt), 9, {f: C.grayD, op: ue});
+  h += tx(px(tEq) - 16, py(bw) + 8, bw.toFixed(3), {al: 'r', mono: 1, size: 22, w: 700, c: C.blue, op: ue});
+  h += tx(px(tEq) - 16, py(bt) + 8, bt.toFixed(3), {al: 'r', mono: 1, size: 22, c: C.ink2, op: ue});
+  h += tx(1250, PY + 80, Z('Same 1.28 hours:', '同样 1.28 小时：'), {size: 30, w: 700, op: ue});
+  h += tx(1250, PY + 122, Z(`WoWo ${bw.toFixed(3)} vs ${bt.toFixed(3)},`, `WoWo ${bw.toFixed(3)} 对 ${bt.toFixed(3)}，`), {size: 30, op: ue});
+  h += tx(1250, PY + 164, Z('though each step costs 1.65×', '尽管每步耗时是 1.65 倍'), {size: 26, c: C.ink2, op: ue});
+  return header(s, '05', Z('RESULTS', '结果'), Z('Same size. Same data. Same batches.', '同样大小，|同样数据，|同样批次。'), {size: 72}) +
+    sub(s, Z('50.6M parameters &nbsp;·&nbsp; next-byte prediction on Python code &nbsp;·&nbsp; one RTX 4090', '5060 万参数 &nbsp;·&nbsp; 在 Python 代码上做下一字节预测 &nbsp;·&nbsp; 一块 RTX 4090')) + svg(g) + h;
+}
+
+function s7(s) {   // generation memory
+  const Y = 860, MH = 520, MAX = 4096;
+  const G = [[Z('8K bytes', '8K 字节'), 256, 85.5, '3.0×'], [Z('32K bytes', '32K 字节'), 1024, 139.5, '7.3×'], [Z('128K bytes', '128K 字节'), 4096, 355.5, '11.5×']];
+  let g = path('M380,860 H1540', fade(s, .6), {s: C.ink, sw: 2}), h = '';
+  G.forEach(([lab, a, b, r], k) => {
+    const gx = 560 + k * 400, u = eo(P(s, 1.1 + k * 1.5, 2.1 + k * 1.5));
+    const ha = a / MAX * MH * u, hb = b / MAX * MH * u;
+    g += R(gx - 146, Y - ha, 130, ha, {f: C.gray, rx: 4}) + R(gx + 16, Y - hb, 130, hb, {f: C.blue, rx: 4});
+    h += tx(gx - 81, Y - ha - 36, `${Math.round(a * u).toLocaleString('en')} MB`, {al: 'c', mono: 1, size: 21, c: C.ink2, op: u > 0 ? 1 : 0});
+    h += tx(gx + 81, Y - hb - 36, `${(b * u).toFixed(1)} MB`, {al: 'c', mono: 1, size: 21, w: 700, c: C.blueD, op: u > 0 ? 1 : 0});
+    h += tx(gx, Y + 16, lab, {al: 'c', size: 28, op: fade(s, .8 + k * 1.5)});
+    h += tx(gx, Y + 58, Z(`${r} smaller`, `小 ${r.replace('×', ' 倍')}`), {al: 'c', size: 32, w: 700, c: C.blue, op: fade(s, 2.0 + k * 1.5)});
+  });
+  g += R(1380, 300, 22, 22, {f: C.gray, rx: 3, op: fade(s, .8)}) + R(1380, 340, 22, 22, {f: C.blue, rx: 3, op: fade(s, .8)});
+  h += tx(1414, 296, 'Transformer++', {size: 24, op: fade(s, .8)}) + tx(1414, 336, 'WoWo', {size: 24, w: 700, op: fade(s, .8)});
+  h += tx(960, 1000, words(Z('The gap keeps growing with context, toward 14.2×.', '上下文越长，|差距越大，|极限是 14.2 倍。'), s, 6.6, {st: .06}), {al: 'c', size: 30, c: C.ink2});
+  return header(s, '06', Z('AT GENERATION', '生成时'), Z('K/V cache for one sequence', '单条序列的&nbsp;|K/V 缓存'), {size: 78}) +
+    sub(s, Z('measured on the GPU with the reference decoder in the repo', '用仓库里的参考解码器在 GPU 上实测')) + svg(g) + h;
+}
+
+function s8(s) {   // limits + end card, dark
+  const A = live(s, .2, 4.9), B = fade(s, 5.1, .7);
+  const lines = [Z('50M parameters &nbsp;·&nbsp; one dataset &nbsp;·&nbsp; one seed', '5000 万参数 &nbsp;·&nbsp; 一个数据集 &nbsp;·&nbsp; 一个种子'), Z('5000 of 15,258 scheduled steps', '计划 15,258 步，只跑了 5000 步'),
+    Z('lead over LoomFormer + LastKV: 0.025 at step 2000 → 0.014 at 5000', '对 LoomFormer + LastKV 的领先：第 2000 步 0.025 → 第 5000 步 0.014'), Z('full-length runs and a second seed: running now', '完整长度的训练和第二个种子：正在跑')];
+  let h = tx(960, 290, words(Z('Small scale, stated plainly', '规模还小，|如实说明'), s, .3), {al: 'c', size: 56, w: 700, c: '#eeece8', op: A});
+  lines.forEach((t, i) => { h += tx(960, 410 + i * 58, t, {al: 'c', mono: 1, size: 27, c: i === 3 ? C.blueL : '#bdbab3', op: A * fade(s, 1.0 + i * .45), ty: (1 - fade(s, 1.0 + i * .45)) * 16}); });
+  const lw = 440 * io(P(s, 5.6, 6.4));
+  h += tx(960, 300, 'WoWo', {al: 'c', size: 180, w: 700, c: '#fff', op: B, sc: L(.94, 1, B)});
+  h += svg(`<line x1="${960 - lw / 2}" x2="${960 + lw / 2}" y1="548" y2="548" stroke="${C.blue}" stroke-width="3" opacity="${B}"/>`);
+  h += tx(960, 572, Z(`a Transformer without ${Wo}`, `没有 ${Wo} 的 Transformer`), {al: 'c', size: 44, c: '#cfccc6', op: fade(s, 5.9)});
+  h += tx(960, 690, 'rongzhou.github.io/wowo', {al: 'c', mono: 1, size: 32, c: '#fff', op: fade(s, 6.5)});
+  h += tx(960, 742, 'github.com/rongzhou/wowo', {al: 'c', mono: 1, size: 32, c: '#fff', op: fade(s, 6.7)});
+  h += tx(960, 860, Z('Rong Zhou &nbsp;·&nbsp; built on LoomFormer and LastKV &nbsp;·&nbsp; code, paper and run records under MIT', 'Rong Zhou &nbsp;·&nbsp; 基于 LoomFormer 和 LastKV &nbsp;·&nbsp; 代码、论文和运行记录以 MIT 许可公开'), {al: 'c', size: 23, c: '#8b8882', op: fade(s, 7.2)});
+  return h;
+}
+
+// ---------- timeline ----------
+const SC = [[s1, 7, 'dark'], [s2, 12.5, 'paper'], [s3, 12.5, 'paper'], [s4, 17, 'paper'], [s5, 13, 'paper'],
+  [s6, 16, 'paper'], [s7, 10.5, 'paper'], [s8, 10, 'dark']];
+const DURATION = SC.reduce((a, x) => a + x[1], 0);
+const stage = document.getElementById('stage');
+function render(t) {
+  let t0 = 0, i = 0;
+  while (i < SC.length - 1 && t >= t0 + SC[i][1]) { t0 += SC[i][1]; i++; }
+  const [fn, d, bg] = SC[i], s = t - t0;
+  const op = Math.min(i === 0 ? 1 : P(s, 0, .35), i === SC.length - 1 ? 1 : 1 - P(s, d - .35, d));
+  const dark = bg === 'dark', gc = dark ? C.gridD : C.grid;
+  stage.innerHTML = `<div class="a" style="inset:0;background-color:${dark ? C.dark : C.paper};` +
+    `background-image:linear-gradient(${gc} 1px,transparent 1px),linear-gradient(90deg,${gc} 1px,transparent 1px);` +
+    `background-size:60px 60px;background-position:${(-t * 5).toFixed(2)}px ${(-t * 2).toFixed(2)}px"></div>` +
+    `<div class="a" style="inset:0;opacity:${op}">${fn(s)}</div>`;
+}
+function warm() { for (const t of [3, 15, 25, 40, 55, 70, 80, 95]) render(t); }
+render(0);
+</script></body></html>

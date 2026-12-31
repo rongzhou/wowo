@@ -24,6 +24,7 @@ a{color:var(--accent)}
 .tile p{margin:0}.tile .label{font-size:.85rem;color:var(--text2)}
 .tile .value{font-size:1.7rem;font-weight:600;margin:4px 0}.tile .delta{font-size:.85rem;color:var(--text2)}
 figure{margin:24px 0 6px}figure svg{width:100%;height:auto;display:block}
+figure video{width:100%;height:auto;display:block;border-radius:8px;background:#000;aspect-ratio:16/9}
 section>svg{width:100%;height:auto;display:block;margin:20px 0 6px}
 .wide{width:min(1000px,100vw - 40px);position:relative;left:50%;transform:translateX(-50%)}
 .caption{color:var(--text2);font-size:.9rem;margin-top:4px}
@@ -66,6 +67,13 @@ border-radius:6px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer}
   <div class=tile><p class=label>At the Transformer++'s full training time (1.28 h)</p><p class=value>0.5463</p>
     <p class=delta>Transformer++ 0.6457</p></div>
 </section>
+
+<figure class=video>
+  <video controls playsinline preload=none poster="media/wowo_en.jpg" src="media/wowo_en.mp4"
+    aria-label="WoWo explained in 98 seconds"></video>
+  <p class=caption>WoWo in 98 seconds, without sound. Every number in it comes from the results below.
+  <a href="media/wowo_en.mp4" download>MP4</a> · <a href="media/wowo_cn.mp4" download>中文版</a></p>
+</figure>
 
 <section>
 <h2>In one paragraph</h2>

@@ -42,7 +42,10 @@ prepare_data.py  构建语料（下载 codeparrot-clean，校验 SHA-256）
 tests/           CPU 测试（与研究代码一致、LastKV、因果性、生成）和 GPU 测试（内核）
 results/         运行记录（runs/）、逐窗口验证（windows/）、speed.json、decode.json；analyze.py、
                  figures.py、decode.py
-site/            网页（由 build.py 生成）
+site/            网页（由 build.py 生成）；media/ 里是两段视频
+video/           98 秒的视频：wowo.html 按 data.js 逐帧绘制（data.py 从 results/ 生成 data.js），
+                 capture.mjs 用 headless Chrome 和 ffmpeg 渲染：node video/capture.mjs video out.mp4
+                 （中文版：PAGE='wowo.html?lang=cn'）
 paper/           论文（build.py 准备其中的数字、表格和图）
 ```
 

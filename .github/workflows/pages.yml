@@ -1,4 +1,4 @@
-# Publishes the web page (site/index.html, site/index_cn.html and the paper) to GitHub Pages.
+# Publishes the web page (site/index.html, site/index_cn.html, the paper and the videos in site/media) to GitHub Pages.
 # The page is built locally by site/build.py and committed; this only copies it.
 name: pages
 on:
@@ -25,6 +25,7 @@ jobs:
         run: |
           mkdir _site
           cp site/index.html site/index_cn.html site/wowo.pdf _site/
+          cp -r site/media _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

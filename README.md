@@ -45,7 +45,10 @@ prepare_data.py  builds the corpus (downloads codeparrot-clean, checks SHA-256)
 tests/           CPU tests (equality with the research code, LastKV, causality, generation) and GPU tests (kernels)
 results/         run records (runs/), per-window validation (windows/), speed.json, decode.json; analyze.py,
                  figures.py, decode.py
-site/            the web page (build.py builds it)
+site/            the web page (build.py builds it); media/ holds the two videos
+video/           the 98-second video: wowo.html draws each frame from data.js (data.py writes it from results/),
+                 capture.mjs renders it with headless Chrome and ffmpeg: node video/capture.mjs video out.mp4
+                 (Chinese: PAGE='wowo.html?lang=cn')
 paper/           the paper (build.py prepares its numbers, tables and figures)
 ```
 

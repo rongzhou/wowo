@@ -207,6 +207,13 @@ EN = """
     <p class=delta>Transformer++ {et_tpp}</p></div>
 </section>
 
+<figure class=video>
+  <video controls playsinline preload=none poster="media/wowo_en.jpg" src="media/wowo_en.mp4"
+    aria-label="WoWo explained in 98 seconds"></video>
+  <p class=caption>WoWo in 98 seconds, without sound. Every number in it comes from the results below.
+  <a href="media/wowo_en.mp4" download>MP4</a> · <a href="media/wowo_cn.mp4" download>中文版</a></p>
+</figure>
+
 <section>
 <h2>In one paragraph</h2>
 <p>A Transformer carries one vector per position from layer to layer. <a href="#ref-loom">LoomFormer</a> adds a second
@@ -428,6 +435,13 @@ CN = """
     <p class=delta>Transformer++ {et_tpp}</p></div>
 </section>
 
+<figure class=video>
+  <video controls playsinline preload=none poster="media/wowo_cn.jpg" src="media/wowo_cn.mp4"
+    aria-label="98 秒讲清 WoWo"></video>
+  <p class=caption>98 秒讲清 WoWo（无声）。视频里的数字都来自下面的结果。
+  <a href="media/wowo_cn.mp4" download>MP4</a> · <a href="media/wowo_en.mp4" download>English</a></p>
+</figure>
+
 <section>
 <h2>一段话说明</h2>
 <p>Transformer 在层与层之间为每个位置传递一个向量。<a href="#ref-loom">LoomFormer</a> 增加了第二种状态：每个位置一个小矩阵，
@@ -622,6 +636,7 @@ a{color:var(--accent)}
 .tile p{margin:0}.tile .label{font-size:.85rem;color:var(--text2)}
 .tile .value{font-size:1.7rem;font-weight:600;margin:4px 0}.tile .delta{font-size:.85rem;color:var(--text2)}
 figure{margin:24px 0 6px}figure svg{width:100%;height:auto;display:block}
+figure video{width:100%;height:auto;display:block;border-radius:8px;background:#000;aspect-ratio:16/9}
 section>svg{width:100%;height:auto;display:block;margin:20px 0 6px}
 .wide{width:min(1000px,100vw - 40px);position:relative;left:50%;transform:translateX(-50%)}
 .caption{color:var(--text2);font-size:.9rem;margin-top:4px}

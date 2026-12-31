@@ -24,6 +24,7 @@ a{color:var(--accent)}
 .tile p{margin:0}.tile .label{font-size:.85rem;color:var(--text2)}
 .tile .value{font-size:1.7rem;font-weight:600;margin:4px 0}.tile .delta{font-size:.85rem;color:var(--text2)}
 figure{margin:24px 0 6px}figure svg{width:100%;height:auto;display:block}
+figure video{width:100%;height:auto;display:block;border-radius:8px;background:#000;aspect-ratio:16/9}
 section>svg{width:100%;height:auto;display:block;margin:20px 0 6px}
 .wide{width:min(1000px,100vw - 40px);position:relative;left:50%;transform:translateX(-50%)}
 .caption{color:var(--text2);font-size:.9rem;margin-top:4px}
@@ -66,6 +67,13 @@ border-radius:6px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer}
   <div class=tile><p class=label>在 Transformer++ 训练完的时间点（1.28 小时）</p><p class=value>0.5463</p>
     <p class=delta>Transformer++ 0.6457</p></div>
 </section>
+
+<figure class=video>
+  <video controls playsinline preload=none poster="media/wowo_cn.jpg" src="media/wowo_cn.mp4"
+    aria-label="98 秒讲清 WoWo"></video>
+  <p class=caption>98 秒讲清 WoWo（无声）。视频里的数字都来自下面的结果。
+  <a href="media/wowo_cn.mp4" download>MP4</a> · <a href="media/wowo_en.mp4" download>English</a></p>
+</figure>
 
 <section>
 <h2>一段话说明</h2>
