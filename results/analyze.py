@@ -17,8 +17,8 @@ import numpy as np
 
 HERE = Path(__file__).parent
 ARCHS = ["tpp", "tpp_lastkv", "loom", "loom_lastkv", "wowo"]
-LABEL = {"tpp": "Transformer++", "tpp_lastkv": "Transformer++ + LastKV", "loom": "Loom", "loom_lastkv": "Loom + LastKV",
-         "wowo": "WoWo"}
+LABEL = {"tpp": "Transformer++", "tpp_lastkv": "Transformer++ + LastKV", "loom": "LoomFormer",
+         "loom_lastkv": "LoomFormer + LastKV", "wowo": "WoWo"}
 T, C, L = 8192, 1024, 16
 
 

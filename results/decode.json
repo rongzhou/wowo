@@ -1,0 +1,54 @@
+{
+ "method": "Inference measurements (GPU): the K/V cache each architecture allocates for one sequence, measured (the bytes requested from the CUDA allocator) and checked against the count, and the time of one generation step at position 8192 - 128 (wowo/generate.py, eager PyTorch in bf16, no CUDA graphs: a reference decoder, not a tuned one). Paper sizes, random weights (neither the memory nor the time depends on them); for the timing the cache is filled with zeros and the position set directly, which changes no shape. Writes results/decode.json.",
+ "gpu": "NVIDIA GeForce RTX 4090",
+ "torch": "2.16.0+cu132",
+ "cache_mb": {
+  "tpp": {
+   "8192": 256.0,
+   "32768": 1024.0,
+   "131072": 4096.0
+  },
+  "tpp_lastkv": {
+   "8192": 76.0,
+   "32768": 124.0,
+   "131072": 316.0
+  },
+  "loom": {
+   "8192": 288.0,
+   "32768": 1152.0,
+   "131072": 4608.0
+  },
+  "loom_lastkv": {
+   "8192": 85.5,
+   "32768": 139.5,
+   "131072": 355.5
+  },
+  "wowo": {
+   "8192": 85.5,
+   "32768": 139.5,
+   "131072": 355.5
+  }
+ },
+ "step_ms": {
+  "tpp": {
+   "1": 6.23,
+   "16": 7.12
+  },
+  "tpp_lastkv": {
+   "1": 7.89,
+   "16": 8.21
+  },
+  "loom": {
+   "1": 16.2,
+   "16": 16.7
+  },
+  "loom_lastkv": {
+   "1": 17.79,
+   "16": 18.42
+  },
+  "wowo": {
+   "1": 20.63,
+   "16": 21.52
+  }
+ }
+}

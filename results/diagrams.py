@@ -8,7 +8,7 @@ X_COLOR, M_COLOR = "var(--s2)", "var(--s1)"  # the vector x and the matrix M kee
 
 TEXT = {
     "en": dict(
-        tpp="Transformer++", loom="Loom", wowo="WoWo",
+        tpp="Transformer++", loom="LoomFormer", wowo="WoWo",
         x="x: one vector", m="M: a small matrix", per_pos="what each position carries",
         tpp_steps=["q, k, v = projections of x", "attention: each position mixes|the values of earlier positions",
                    "W_o turns the heads' outputs o|into a vector, added to x", "FFN reads x, adds its output to x"],
@@ -25,7 +25,7 @@ TEXT = {
         reads_head="For a query in the current chunk, layer 2 reads (outlined):", reads_own="its own K/V", reads_blend="(1 − α) own + α · last layer's",
         reads_last="the last layer's K/V", chunk_c="c", chunk_c1="c − 1", chunk_old="≤ c − 2"),
     "cn": dict(
-        tpp="Transformer++", loom="Loom", wowo="WoWo",
+        tpp="Transformer++", loom="LoomFormer", wowo="WoWo",
         x="x：一个向量", m="M：一个小矩阵", per_pos="每个位置携带的状态",
         tpp_steps=["由 x 投影出 q、k、v", "注意力：每个位置|混合更早位置的值",
                    "W_o 把各头的输出 o 变成|一个向量，加到 x 上", "FFN 读 x，把输出加到 x 上"],

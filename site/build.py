@@ -45,12 +45,17 @@ def millions(n):
     return f"{n / 1e6:.1f}M"
 
 
+DEC_MB = json.loads((ROOT / "results" / "decode.json").read_text())["cache_mb"]
 N = dict(
     wowo=f4(M["wowo"]["bpb"]), tpp=f4(M["tpp"]["bpb"]), lkv=f4(M["loom_lastkv"]["bpb"]), loom=f4(M["loom"]["bpb"]),
     tpp_lkv=f4(M["tpp_lastkv"]["bpb"]),
     kv_tpp=millions(M["tpp"]["kv_numbers"]), kv_wowo=millions(M["wowo"]["kv_numbers"]),
     kv_ratio=f"{M['tpp']['kv_numbers'] / M['wowo']['kv_numbers']:.1f}",
     kv_peak=millions(M["wowo"]["kv_numbers_peak"]),
+    dec_short=f"{DEC_MB['tpp']['8192'] / DEC_MB['wowo']['8192']:.1f}",
+    dec_long=f"{DEC_MB['tpp']['131072'] / DEC_MB['wowo']['131072']:.1f}",
+    dec_short_less=f"{1 - DEC_MB['wowo']['8192'] / DEC_MB['tpp']['8192']:.0%}",
+    dec_long_less=f"{1 - DEC_MB['wowo']['131072'] / DEC_MB['tpp']['131072']:.0%}",
     kv_less=f"{1 - M['wowo']['kv_numbers'] / M['tpp']['kv_numbers']:.0%}",
     params=f"{M['wowo']['params'] / 1e6:.2f}M", params_tpp=f"{M['tpp']['params'] / 1e6:.2f}M",
     d_lkv=ci(P[("wowo", "loom_lastkv", 5000)]), d_tpp=ci(P[("wowo", "tpp", 5000)]),
@@ -104,7 +109,8 @@ def layer(M):
 }
 
 ROWS = {"tpp": ("Transformer++", "tpp.py"), "tpp_lastkv": ("Transformer++ + LastKV", "tpp.py"),
-        "loom": ("Loom", "loom.py"), "loom_lastkv": ("Loom + LastKV", "loom.py"), "wowo": ("WoWo", "wowo.py")}
+        "loom": ("LoomFormer", "loom.py"), "loom_lastkv": ("LoomFormer + LastKV", "loom.py"),
+        "wowo": ("WoWo", "wowo.py")}
 
 
 def results_table(lang):
@@ -124,8 +130,8 @@ def results_table(lang):
 
 def variants_table(lang):
     names = {
-        "onestream": ("x kept as 8 extra rows of M, no W_o, initialized to equal Loom (WoWo's predecessor)",
-                      "x 作为 M 的 8 个附加行，没有 W_o，初始化为与 Loom 相等（WoWo 的前身）"),
+        "onestream": ("x kept as 8 extra rows of M, no W_o, initialized to equal LoomFormer (WoWo's predecessor)",
+                      "x 作为 M 的 8 个附加行，没有 W_o，初始化为与 LoomFormer 相等（WoWo 的前身）"),
         "onestream_wo": ("the same with W_o kept", "同上，但保留 W_o"),
         "wowo_port_keys": ("read probes built like the write keys (static + dynamic)", "读探针改成写键的形式（静态 + 动态）"),
         "wowo_merged_keys": ("one key per writer (static and dynamic merged)", "每个写者一个键（静态与动态合并）"),
@@ -143,6 +149,25 @@ def variants_table(lang):
     return f'<div class=scroll><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
+DEC = json.loads((ROOT / "results" / "decode.json").read_text())  # results/decode.py
+
+
+def decode_table(lang):
+    """The K/V cache the released decoder allocates, and the time of one step (results/decode.json)."""
+    mb, ms = DEC["cache_mb"], DEC["step_ms"]
+    h = {"en": ["", "K/V, 8192 bytes", "32768", "131072", "ms / step, batch 1", "batch 16"],
+         "cn": ["", "K/V，8192 字节", "32768", "131072", "毫秒 / 步，批 1", "批 16"]}[lang]
+    rows = []
+    for a in ORDER:
+        cls = ' class="ours"' if a == "wowo" else ""
+        rows.append(f"<tr{cls}><th scope=row>{ROWS[a][0]}</th>"
+                    + "".join(f"<td>{mb[a][T]:,.1f} MB</td>" for T in ("8192", "32768", "131072"))
+                    + "".join(f"<td>{ms[a][B]:.1f}</td>" for B in ("1", "16")) + "</tr>")
+    head = "".join(f"<th scope=col>{x}</th>" for x in h)
+    return (f'<div class=scroll><table class=results><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody>'
+            '</table></div>')
+
+
 def curve_table(lang):
     """The table view of the validation curves (every 500 steps)."""
     runs = {a: dict(analyze.eval_curve(a)) for a in ORDER}
@@ -157,7 +182,7 @@ def curve_table(lang):
 
 
 def code_compare(lang):
-    t = {"en": ("Transformer++", "Loom", "WoWo"), "cn": ("Transformer++", "Loom", "WoWo")}[lang]
+    t = {"en": ("Transformer++", "LoomFormer", "WoWo"), "cn": ("Transformer++", "LoomFormer", "WoWo")}[lang]
     cols = []
     for k, name in zip(("tpp", "loom", "wowo"), t):
         cols.append(f'<figure class=code><figcaption>{name} <a href="{REPO}/blob/main/wowo/{ROWS[k][1]}">'
@@ -175,7 +200,7 @@ EN = """
 
 <section class=tiles aria-label="Main results">
   <div class=tile><p class=label>Validation bits per byte, step 5000</p><p class=value>{wowo}</p>
-    <p class=delta>Transformer++ {tpp} · Loom + LastKV {lkv}</p></div>
+    <p class=delta>Transformer++ {tpp} · LoomFormer + LastKV {lkv}</p></div>
   <div class=tile><p class=label>K/V cache after 8192 bytes</p><p class=value>{kv_ratio}× smaller</p>
     <p class=delta>{kv_wowo} numbers against {kv_tpp}</p></div>
   <div class=tile><p class=label>At the Transformer++'s full training time ({t_tpp} h)</p><p class=value>{et_wowo}</p>
@@ -184,7 +209,7 @@ EN = """
 
 <section>
 <h2>In one paragraph</h2>
-<p>A Transformer carries one vector per position from layer to layer. <a href="#ref-loom">Loom</a> adds a second
+<p>A Transformer carries one vector per position from layer to layer. <a href="#ref-loom">LoomFormer</a> adds a second
 state: a small matrix per position that every layer reads with <em>probes</em> and writes with <em>keys</em>, and
 from which the attention takes its queries, keys and values. WoWo keeps only the matrix. The vector a layer works on
 becomes a fixed read of the matrix, and each attention head writes its output into the matrix as it is, with its own
@@ -202,15 +227,15 @@ position carries a vector x of 512 numbers, the <em>residual stream</em>. A laye
 earlier positions (attention), and adds what it found back into x. The attention has 8 heads, each producing 64
 numbers; the output projection W<sub>o</sub>, a 512 × 512 matrix, mixes them into one 512-vector that is added to x.
 Then the feed-forward block (FFN) reads x and adds its output.</p>
-<h3>2. Loom: a small matrix next to the vector</h3>
-<p>Loom gives every position a second state, a matrix M of 16 rows of 64 numbers. Two operations work on it:</p>
+<h3>2. LoomFormer: a small matrix next to the vector</h3>
+<p>LoomFormer gives every position a second state, a matrix M of 16 rows of 64 numbers. Two operations work on it:</p>
 <ul>
   <li><strong>Read with a probe.</strong> A probe is one weight per row; the read is the weighted sum of the rows,
   64 numbers. A layer computes probes from x and reads its attention's queries, keys and values out of M.</li>
   <li><strong>Write with a key.</strong> A key is also one weight per row; writing 64 numbers c adds c to every row,
   scaled by that row's weight. Each attention head and each part of an extra FFN writes into M with its own key.</li>
 </ul>
-<p>Loom keeps x as well, with W<sub>o</sub>, and a second FFN that only writes into M.</p>
+<p>LoomFormer keeps x as well, with W<sub>o</sub>, and a second FFN that only writes into M.</p>
 <h3>3. WoWo: only the matrix</h3>
 <p>If everything can be read from M and written into M, x does not need to be a state of its own. WoWo makes
 M 24 rows of 64 and keeps nothing else:</p>
@@ -247,7 +272,7 @@ full chunks, so the cache peaks at {kv_peak}.)</p>
 <section>
 <h2>The three layers in code</h2>
 <p>Sketches of one layer, shortened from the implementations linked above each (the shapes are per position:
-T positions, 512 = 8 heads × 64). In Loom and WoWo the attention looks only at earlier positions and the position's
+T positions, 512 = 8 heads × 64). In LoomFormer and WoWo the attention looks only at earlier positions and the position's
 own value comes in through the bypass, a fourth read of M.</p>
 {code}
 </section>
@@ -267,19 +292,30 @@ repository's train.py.</p>
 <p class=caption>Validation bits per byte during training (the first 64 of the 512 windows, every 250 steps).</p>
 <figure>{curves_time}</figure>
 <p class=caption>The same curves against training time. WoWo takes 1.6× as long per step as the Transformer++
-({s_wowo} s against {s_tpp} s) and as fast as Loom + LastKV ({s_lkv} s); at the time the Transformer++ needs for
+({s_wowo} s against {s_tpp} s) and as fast as LoomFormer + LastKV ({s_lkv} s); at the time the Transformer++ needs for
 5000 steps WoWo has made 3000 and is ahead by 0.10 bits per byte.</p>
 <figure>{kv}</figure>
 <p class=caption>Quality against the size of the K/V cache.</p>
 
 <h3>How sure are these differences?</h3>
-<p>Paired over the 512 validation windows (mean and 95% bootstrap interval): WoWo − Loom + LastKV {d_lkv}, better on
+<p>Paired over the 512 validation windows (mean and 95% bootstrap interval): WoWo − LoomFormer + LastKV {d_lkv}, better on
 {win_lkv} of 512 windows; WoWo − Transformer++ {d_tpp}. The interval only says how the difference varies over
 windows. Training noise is larger: a repeat of the Transformer++ run with the same seed and batches, differing
 only by non-deterministic GPU arithmetic, ends {aa_tpp} away (and was {aa_tpp_2000} away at step 2000); a repeat of
 WoWo was {aa_wowo} away at step 2000. Differences of a few thousandths are therefore not established:
-LastKV against no LastKV ({d_loom_lkv} on Loom, {d_tpp_lkv} on the Transformer++) means LastKV costs nothing here,
-not that it helps. WoWo's lead over Loom + LastKV is five times the repeat's distance.</p>
+LastKV against no LastKV ({d_loom_lkv} on LoomFormer, {d_tpp_lkv} on the Transformer++) means LastKV costs nothing here,
+not that it helps. WoWo's lead over LoomFormer + LastKV is five times the repeat's distance.</p>
+
+<h3>At inference</h3>
+<p><code>wowo/generate.py</code> generates one byte at a time and keeps only what LastKV needs: the last layer's K/V
+of every position, and in every other layer its own K/V of the current and the previous chunk (the previous one
+already blended). Its output equals the whole-window model's. Below, the cache it allocates for one sequence in
+bf16 (measured on the GPU, with room for LastKV's peak just before a chunk boundary) and the time of one step.</p>
+{decode}
+<p class=caption>The models were trained on 8192-byte windows, so the longer contexts measure memory, not quality.
+WoWo's cache is {dec_short}× smaller than the Transformer++'s at 8192 bytes and {dec_long}× at 131072. The decoder
+is plain PyTorch and limited by the number of small GPU operations, not by the cache (batch 16 takes about as long
+as batch 1), so WoWo's slower step reflects its many small operations per layer; a fused decoder would merge them.</p>
 </section>
 
 <section>
@@ -288,7 +324,7 @@ not that it helps. WoWo's lead over Loom + LastKV is five times the repeat's dis
 worse). The runs stopped at step 2000 were stopped because they were clearly behind or offered nothing. These
 variants exist only in the research code, not in this repository.</p>
 {variants}
-<p>WoWo's predecessor, which kept x as 8 extra rows of M and was initialized to equal Loom, ends {d_onestream}
+<p>WoWo's predecessor, which kept x as 8 extra rows of M and was initialized to equal LoomFormer, ends {d_onestream}
 from WoWo (WoWo is behind by about the distance between two repeats): the same quality with more parts. Keeping
 W<sub>o</sub> in it was clearly worse. LastKV's other chunk rule, sliding_1c, helps the first 32 bytes of a chunk
 and costs about 0.002 bits per byte everywhere else:</p>
@@ -303,13 +339,13 @@ bars: ±2 standard errors over windows).</p>
   <li>One size (50M parameters), one data set (Python code, bytes), one seed. The repeats measure GPU
   non-determinism, not seed variance.</li>
   <li>5000 of 15,258 scheduled steps: the learning rate is still at 78% of its peak, and nothing was annealed.
-  WoWo's lead over Loom + LastKV shrinks during training (from {d_lkv_2000} bits per byte at step 2000 to
+  WoWo's lead over LoomFormer + LastKV shrinks during training (from {d_lkv_2000} bits per byte at step 2000 to
   {d_lkv_mean} at step 5000, 512 windows).</li>
   <li>WoWo takes 1.6× as long per step as the Transformer++ in this implementation (Triton kernels for the reads
   and writes of M); at equal time it is still ahead.</li>
-  <li>The K/V cache is counted, not measured in a generation server; the training-time memory is in
-  results/speed.json.</li>
-  <li>No hyperparameters were tuned for any of the models; Loom's settings were kept.</li>
+  <li>The K/V cache was measured in this repository's reference decoder, not in a generation server, and that
+  decoder's speed is not tuned; the training-time memory is in results/speed.json.</li>
+  <li>No hyperparameters were tuned for any of the models; LoomFormer's settings were kept.</li>
 </ul>
 </section>
 
@@ -361,7 +397,7 @@ CN = """
 
 <section class=tiles aria-label="主要结果">
   <div class=tile><p class=label>第 5000 步的验证每字节比特</p><p class=value>{wowo}</p>
-    <p class=delta>Transformer++ {tpp} · Loom + LastKV {lkv}</p></div>
+    <p class=delta>Transformer++ {tpp} · LoomFormer + LastKV {lkv}</p></div>
   <div class=tile><p class=label>8192 字节后的 K/V 缓存</p><p class=value>少 {kv_less}</p>
     <p class=delta>{kv_wowo} 个数，对 {kv_tpp}</p></div>
   <div class=tile><p class=label>在 Transformer++ 训练完的时间点（{t_tpp} 小时）</p><p class=value>{et_wowo}</p>
@@ -370,7 +406,7 @@ CN = """
 
 <section>
 <h2>一段话说明</h2>
-<p>Transformer 在层与层之间为每个位置传递一个向量。<a href="#ref-loom">Loom</a> 增加了第二种状态：每个位置一个小矩阵，
+<p>Transformer 在层与层之间为每个位置传递一个向量。<a href="#ref-loom">LoomFormer</a> 增加了第二种状态：每个位置一个小矩阵，
 每层用<em>探针</em>读它、用<em>键</em>写它，注意力的查询、键和值都从这个矩阵里读出。WoWo 只保留这个矩阵：
 层所处理的向量变成对矩阵的一次固定读出；每个注意力头把自己的输出原样、用自己的键写进矩阵，
 因此不再需要输出投影 W<sub>o</sub>（“WoWo”即“w/o W<sub>o</sub>”，没有 W<sub>o</sub>）。每一层完全相同。
@@ -384,14 +420,14 @@ CN = """
 <p>Transformer++（常用的现代 Transformer：RMSNorm、旋转位置编码、SwiGLU 前馈块）中每个位置带一个 512 维向量 x，
 即<em>残差流</em>。每层读 x，让该位置查看更早的位置（注意力），再把得到的结果加回 x。注意力有 8 个头，每个头输出 64 个数；
 输出投影 W<sub>o</sub>（512 × 512 的矩阵）把它们混合成一个 512 维向量加到 x 上。然后前馈块（FFN）读 x 并加上它的输出。</p>
-<h3>2. Loom：向量旁边再放一个小矩阵</h3>
-<p>Loom 给每个位置第二种状态：矩阵 M，16 行、每行 64 个数。对它有两种操作：</p>
+<h3>2. LoomFormer：向量旁边再放一个小矩阵</h3>
+<p>LoomFormer 给每个位置第二种状态：矩阵 M，16 行、每行 64 个数。对它有两种操作：</p>
 <ul>
   <li><strong>用探针读。</strong>探针是每行一个权重；读出是各行的加权和，64 个数。每层由 x 算出探针，从 M 中读出注意力的查询、键和值。</li>
   <li><strong>用键写。</strong>键也是每行一个权重；写入 64 个数 c，就是把 c 按该行的权重加到每一行上。
   每个注意力头、以及另一个 FFN 的每一部分，都用自己的键写入 M。</li>
 </ul>
-<p>Loom 同时保留 x 和 W<sub>o</sub>，还有第二个只写入 M 的 FFN。</p>
+<p>LoomFormer 同时保留 x 和 W<sub>o</sub>，还有第二个只写入 M 的 FFN。</p>
 <h3>3. WoWo：只留矩阵</h3>
 <p>如果所有东西都能从 M 读出、写入 M，x 就不必单独作为一种状态。WoWo 把 M 设为 24 行、每行 64 个数，此外什么也不保留：</p>
 <ul>
@@ -420,7 +456,7 @@ WoWo 每个位置每层的 K/V 是 1152 个数（8 个头；键是 64 个内容�
 <section>
 <h2>三种层的代码</h2>
 <p>一层的示意代码，由各自上方链接的实现缩写而来（形状按位置给出：T 个位置，512 = 8 个头 × 64）。
-Loom 和 WoWo 的注意力只看更早的位置，该位置自身的值通过旁路（对 M 的第四次读出）进入。</p>
+LoomFormer 和 WoWo 的注意力只看更早的位置，该位置自身的值通过旁路（对 M 的第四次读出）进入。</p>
 {code}
 </section>
 
@@ -437,17 +473,26 @@ K/V 缓存按数的个数计。每步秒数：一块 RTX 4090，本仓库的 tra
 <p class=caption>训练过程中的验证每字节比特（512 个窗口中的前 64 个，每 250 步一次）。</p>
 <figure>{curves_time}</figure>
 <p class=caption>同样的曲线，横轴为训练时间。WoWo 每步的时间是 Transformer++ 的 1.6 倍（{s_wowo} 秒对 {s_tpp} 秒），
-与 Loom + LastKV 一样快（{s_lkv} 秒）；在 Transformer++ 跑完 5000 步的时间点，WoWo 跑了 3000 步，领先 0.10 比特每字节。</p>
+与 LoomFormer + LastKV 一样快（{s_lkv} 秒）；在 Transformer++ 跑完 5000 步的时间点，WoWo 跑了 3000 步，领先 0.10 比特每字节。</p>
 <figure>{kv}</figure>
 <p class=caption>质量与 K/V 缓存大小。</p>
 
 <h3>这些差别有多可靠？</h3>
-<p>在 512 个验证窗口上配对（均值与 95% bootstrap 区间）：WoWo − Loom + LastKV {d_lkv}，在 512 个窗口中的 {win_lkv} 个上更好；
+<p>在 512 个验证窗口上配对（均值与 95% bootstrap 区间）：WoWo − LoomFormer + LastKV {d_lkv}，在 512 个窗口中的 {win_lkv} 个上更好；
 WoWo − Transformer++ {d_tpp}。这个区间只说明差别在不同窗口之间如何变化。训练本身的噪声更大：
 用相同种子和批次重跑 Transformer++，只有 GPU 运算的不确定性不同，最终相差 {aa_tpp}（第 2000 步时相差 {aa_tpp_2000}）；
 重跑 WoWo 在第 2000 步相差 {aa_wowo}。因此几千分之一的差别不能算确立：LastKV 与不用 LastKV 之差
-（Loom 上 {d_loom_lkv}，Transformer++ 上 {d_tpp_lkv}）说明 LastKV 在这里没有代价，而不是说它有帮助。
-WoWo 对 Loom + LastKV 的领先是重跑差距的五倍。</p>
+（LoomFormer 上 {d_loom_lkv}，Transformer++ 上 {d_tpp_lkv}）说明 LastKV 在这里没有代价，而不是说它有帮助。
+WoWo 对 LoomFormer + LastKV 的领先是重跑差距的五倍。</p>
+
+<h3>推理时</h3>
+<p><code>wowo/generate.py</code> 逐字节生成，只保留 LastKV 需要的部分：最后一层每个位置的 K/V，其他每层自己在当前块和上一块的
+K/V（上一块已经混合好）。它的输出与整窗模型相同。下表是它为一条序列分配的 bf16 缓存（在 GPU 上实测，包含块边界前 LastKV 的峰值）
+和生成一步的时间。</p>
+{decode}
+<p class=caption>模型只在 8192 字节的窗口上训练过，所以更长的上下文只衡量显存，不衡量质量。8192 字节时 WoWo 的缓存比
+Transformer++ 少 {dec_short_less}，131072 字节时少 {dec_long_less}。这个解码器是普通 PyTorch，速度受限于 GPU 小操作的个数而不是缓存
+（批 16 与批 1 几乎一样快），所以 WoWo 每步较慢反映的是它每层的小操作多；融合后的解码器可以把它们合并。</p>
 </section>
 
 <section>
@@ -455,7 +500,7 @@ WoWo 对 Loom + LastKV 的领先是重跑差距的五倍。</p>
 <p>WoWo 的变体，每个只改一处（在 64 个窗口上验证，与同一步的 WoWo 相比；正数表示更差）。在第 2000 步停下的，
 是因为明显落后或没有收益。这些变体只在研究代码里，不在本仓库中。</p>
 {variants}
-<p>WoWo 的前身把 x 作为 M 的 8 个附加行、初始化为与 Loom 相等，最终与 WoWo 相差 {d_onestream}（WoWo 落后的量与两次重跑之间的差距相当）：
+<p>WoWo 的前身把 x 作为 M 的 8 个附加行、初始化为与 LoomFormer 相等，最终与 WoWo 相差 {d_onestream}（WoWo 落后的量与两次重跑之间的差距相当）：
 质量相同，部件更多。在它上面保留 W<sub>o</sub> 明显更差。LastKV 的另一种块规则 sliding_1c 改善了每块的前 32 个字节，
 在其余位置多花约 0.002 比特每字节：</p>
 <figure>{chunk}</figure>
@@ -466,11 +511,11 @@ WoWo 对 Loom + LastKV 的领先是重跑差距的五倍。</p>
 <h2>局限</h2>
 <ul>
   <li>只有一个规模（5000 万参数）、一个数据集（Python 代码，字节级）、一个种子。重跑测的是 GPU 的不确定性，不是种子的方差。</li>
-  <li>计划 15,258 步只跑了 5000 步：学习率仍在峰值的 78%，没有退火。WoWo 对 Loom + LastKV 的领先在训练中缩小
+  <li>计划 15,258 步只跑了 5000 步：学习率仍在峰值的 78%，没有退火。WoWo 对 LoomFormer + LastKV 的领先在训练中缩小
   （512 个窗口：第 2000 步 {d_lkv_2000}，第 5000 步 {d_lkv_mean} 比特每字节）。</li>
   <li>在本实现中（M 的读写用 Triton 内核）WoWo 每步的时间是 Transformer++ 的 1.6 倍；按相同时间比较仍然领先。</li>
-  <li>K/V 缓存是计数，而不是在生成服务中实测；训练时的显存在 results/speed.json 中。</li>
-  <li>所有模型都没有调超参数；Loom 的设置保持不变。</li>
+  <li>K/V 缓存是在本仓库的参考解码器中实测的，不是在生成服务中，这个解码器的速度也没有调优；训练时的显存在 results/speed.json 中。</li>
+  <li>所有模型都没有调超参数；LoomFormer 的设置保持不变。</li>
 </ul>
 </section>
 
@@ -586,6 +631,7 @@ def page(lang):
                 curves_step=fig("curves_step", lang), curves_time=fig("curves_time", lang), kv=fig("kv_vs_bpb", lang),
                 chunk=fig("chunk_position", lang))
     body = t.format(REPO=REPO, table=results_table(lang), variants=variants_table(lang), code=code_compare(lang),
+                    decode=decode_table(lang),
                     curve_table=curve_table(lang), **figs, **N)
     title = ("WoWo: a Transformer without W_o, whose only state is a small matrix per position" if lang == "en"
              else "WoWo：没有 W_o、每个位置只带一个小矩阵的 Transformer")

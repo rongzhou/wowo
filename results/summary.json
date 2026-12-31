@@ -31,7 +31,7 @@
    "hours_5000": 1.53
   },
   "loom": {
-   "label": "Loom",
+   "label": "LoomFormer",
    "params": 50585496,
    "bpb": 0.57516,
    "first_chunk": 0.8091,
@@ -46,7 +46,7 @@
    "hours_5000": 1.78
   },
   "loom_lastkv": {
-   "label": "Loom + LastKV",
+   "label": "LoomFormer + LastKV",
    "params": 50585496,
    "bpb": 0.57197,
    "first_chunk": 0.80263,

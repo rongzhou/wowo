@@ -19,11 +19,12 @@ sys.path.insert(0, str(ROOT / "results"))
 import analyze  # noqa: E402
 
 S = json.loads((ROOT / "results" / "summary.json").read_text())
+DEC = json.loads((ROOT / "results" / "decode.json").read_text())  # results/decode.py
 M = S["main"]
 P = {(p["a"], p["b"], p["step"]): p for p in S["paired"]}
 ORDER = ["tpp", "tpp_lastkv", "loom", "loom_lastkv", "wowo"]
-NAME = {"tpp": "Transformer++", "tpp_lastkv": "Transformer++ + LastKV", "loom": "Loom", "loom_lastkv": "Loom + LastKV",
-        "wowo": "WoWo"}
+NAME = {"tpp": "Transformer++", "tpp_lastkv": "Transformer++ + LastKV", "loom": "LoomFormer",
+        "loom_lastkv": "LoomFormer + LastKV", "wowo": "WoWo"}
 
 
 def tex_signed(x, k=4):
@@ -60,6 +61,11 @@ def numbers():
     cp = S["chunk_position"]
     m["slideHead"] = tex_signed(cp["sliding_minus_blend"][0])
     m["slideRest"] = f"{sum(cp['sliding_minus_blend'][2:]) / len(cp['sliding_minus_blend'][2:]):.4f}"
+    mb, ms = DEC["cache_mb"], DEC["step_ms"]
+    m["decRatioShort"] = f"{mb['tpp']['8192'] / mb['wowo']['8192']:.1f}"
+    m["decRatioLong"] = f"{mb['tpp']['131072'] / mb['wowo']['131072']:.1f}"
+    m["decMsTpp"], m["decMsWowo"] = f"{ms['tpp']['1']:.1f}", f"{ms['wowo']['1']:.1f}"
+    m["decMsLoomLkv"] = f"{ms['loom_lastkv']['1']:.1f}"
     m["repoURL"] = "\\url{" + re.search(r'REPO = "(.*?)"', (ROOT / "site" / "build.py").read_text()).group(1) + "}"
     lines = ["% written by paper/build.py from results/summary.json: do not edit"]
     lines += [f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in m.items()]
@@ -78,7 +84,7 @@ def tables():
                     + r" \\")
     (d / "main.tex").write_text("\n".join(rows) + "\n")
     desc = {
-        "onestream": "$x$ as 8 extra rows of $M$, no $W_o$, initialized to equal Loom (predecessor)",
+        "onestream": "$x$ as 8 extra rows of $M$, no $W_o$, initialized to equal LoomFormer (predecessor)",
         "onestream_wo": "the same, with $W_o$ kept",
         "wowo_port_keys": "read probes built like the write keys (static + dynamic)",
         "wowo_merged_keys": "one key per writer (static and dynamic merged)",
@@ -91,6 +97,10 @@ def tables():
         pair = f"{tex_signed(p['mean'])} [{tex_signed(p['lo'])}, {tex_signed(p['hi'])}]" if p else "--"
         rows.append(f"{desc[k]} & {v['step']:,} & {tex_signed(v['diff'])} & {pair} \\\\")
     (d / "variants.tex").write_text("\n".join(rows) + "\n")
+    mb, ms = DEC["cache_mb"], DEC["step_ms"]
+    rows = [" & ".join([NAME[a]] + [f"{mb[a][T]:,.1f}" for T in ("8192", "32768", "131072")]
+                       + [f"{ms[a][B]:.1f}" for B in ("1", "16")]) + r" \\" for a in ORDER]
+    (d / "decode.tex").write_text("\n".join(rows) + "\n")
     runs = {a: dict(analyze.eval_curve(a)) for a in ORDER}
     rows = [f"{s:,} & " + " & ".join(f"{runs[a][s]:.4f}" for a in ORDER) + r" \\"
             for s in (500, 1000, 2000, 3000, 4000, 5000)]

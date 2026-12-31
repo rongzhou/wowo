@@ -2,7 +2,7 @@
 
 **A Transformer without W<sub>o</sub>, whose only state is a small matrix per position.** [中文](README_cn.md)
 
-[Loom attention](https://arxiv.org/abs/2611.30634) gives every position a small matrix memory M next to its
+[LoomFormer](https://arxiv.org/abs/2611.30634) (Loom attention) gives every position a small matrix memory M next to its
 residual vector x. Layers read their queries, keys and values out of M with probes and write their outputs into M
 with keys. WoWo keeps only M:
 
@@ -18,8 +18,8 @@ context. On bytes of Python source code, at 50.6M parameters and 5000 training s
 |---|---:|---:|---:|
 | Transformer++ | 0.6838 | 134.2M numbers | 0.92 |
 | Transformer++ + LastKV | 0.6785 | 24.1M | 1.10 |
-| Loom | 0.5752 | 151.0M | 1.28 |
-| Loom + LastKV | 0.5720 | 27.1M | 1.52 |
+| LoomFormer | 0.5752 | 151.0M | 1.28 |
+| LoomFormer + LastKV | 0.5720 | 27.1M | 1.52 |
 | **WoWo** (with LastKV) | **0.5579** | 27.1M | 1.51 |
 
 The page [rongzhou.github.io/wowo](https://rongzhou.github.io/wowo/) (built from `site/`) explains the idea step
@@ -32,17 +32,19 @@ the same run differ by up to 0.003 bits per byte, so smaller differences are not
 ```
 wowo/            the models
   tpp.py           Transformer++ (the baseline)
-  loom.py          Loom, reimplemented from its paper
+  loom.py          LoomFormer, reimplemented from its paper
   wowo.py          WoWo
   lastkv.py        the layer loop, with or without LastKV (shared by all three)
-  memory.py        reading and writing the matrix M (Loom and WoWo)
+  memory.py        reading and writing the matrix M (LoomFormer and WoWo)
   common.py        RMSNorm, RoPE, SwiGLU, the two attentions
   kernels/         optional Triton kernels for the GPU (the same functions, faster)
+  generate.py      generation byte by byte, with the K/V cache LastKV allows
   data.py, evaluate.py
 train.py         training, as in the paper
 prepare_data.py  builds the corpus (downloads codeparrot-clean, checks SHA-256)
-tests/           CPU tests (equality with the research code, LastKV, causality) and GPU tests (kernels)
-results/         run records (runs/), per-window validation (windows/), speed.json; analyze.py, figures.py
+tests/           CPU tests (equality with the research code, LastKV, causality, generation) and GPU tests (kernels)
+results/         run records (runs/), per-window validation (windows/), speed.json, decode.json; analyze.py,
+                 figures.py, decode.py
 site/            the web page (build.py builds it)
 paper/           the paper (build.py prepares its numbers, tables and figures)
 ```
@@ -78,13 +80,18 @@ import torch, wowo
 model = wowo.build("wowo")                      # 50,580,712 parameters
 logits = model(torch.randint(0, 256, (1, 8192)))
 print(wowo.kv_cache("wowo", 8192))              # 27131904 numbers
+
+from wowo.generate import Decoder                # one byte at a time
+dec = Decoder(model.eval(), max_T=8192)
+next_logits = dec.step(torch.tensor([ord("d")]))
 ```
 
 ```bash
 pytest
 ```
 
-The GPU tests are skipped without CUDA.
+The GPU tests are skipped without CUDA. `python results/decode.py` measures the decoder's K/V cache and step time
+on the GPU (`results/decode.json`).
 
 ```bash
 python results/analyze.py && python results/figures.py && python site/build.py && python paper/build.py
@@ -103,7 +110,7 @@ Chrome or Chromium for the figures, and [tectonic](https://tectonic-typesetting.
 }
 ```
 
-Loom: Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan, *Rewirable Circuits in Transformers with Loom Attention*,
+LoomFormer: Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan, *Rewirable Circuits in Transformers with Loom Attention*,
 arXiv:2611.30634. LastKV: Zefan Cai et al., *Last Layer Key-Value Cache is All You Need*.
 
 MIT license. Rong Zhou, rongzhou2025@gmail.com.

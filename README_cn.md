@@ -2,7 +2,7 @@
 
 **没有 W<sub>o</sub>、每个位置只带一个小矩阵的 Transformer。** [English](README.md)
 
-[Loom 注意力](https://arxiv.org/abs/2611.30634)在每个位置的残差向量 x 旁边加了一个小矩阵记忆 M。
+[LoomFormer](https://arxiv.org/abs/2611.30634)（Loom 注意力）在每个位置的残差向量 x 旁边加了一个小矩阵记忆 M。
 每层用探针从 M 中读出查询、键和值，再用键把输出写入 M。WoWo 只保留 M：
 
 - 层所处理的向量是对 M 的固定读出（学习得到、但不依赖输入的探针）；
@@ -16,8 +16,8 @@
 |---|---:|---:|---:|
 | Transformer++ | 0.6838 | 134.2M 个数 | 0.92 |
 | Transformer++ + LastKV | 0.6785 | 24.1M | 1.10 |
-| Loom | 0.5752 | 151.0M | 1.28 |
-| Loom + LastKV | 0.5720 | 27.1M | 1.52 |
+| LoomFormer | 0.5752 | 151.0M | 1.28 |
+| LoomFormer + LastKV | 0.5720 | 27.1M | 1.52 |
 | **WoWo**（带 LastKV） | **0.5579** | 27.1M | 1.51 |
 
 网页 [rongzhou.github.io/wowo](https://rongzhou.github.io/wowo/index_cn.html)（由 `site/` 生成）逐步解释这个想法并给出曲线。论文是 `paper/wowo.pdf`（英文），源文件在 `paper/`。
@@ -29,17 +29,19 @@
 ```
 wowo/            模型
   tpp.py           Transformer++（基准）
-  loom.py          Loom，按其论文重新实现
+  loom.py          LoomFormer，按其论文重新实现
   wowo.py          WoWo
   lastkv.py        层循环，带或不带 LastKV（三者共用）
-  memory.py        矩阵 M 的读和写（Loom 和 WoWo）
+  memory.py        矩阵 M 的读和写（LoomFormer 和 WoWo）
   common.py        RMSNorm、RoPE、SwiGLU、两种注意力
   kernels/         可选的 GPU Triton 内核（函数相同，更快）
+  generate.py      逐字节生成，K/V 缓存只保留 LastKV 需要的部分
   data.py, evaluate.py
 train.py         训练，与论文相同
 prepare_data.py  构建语料（下载 codeparrot-clean，校验 SHA-256）
-tests/           CPU 测试（与研究代码一致、LastKV、因果性）和 GPU 测试（内核）
-results/         运行记录（runs/）、逐窗口验证（windows/）、speed.json；analyze.py、figures.py
+tests/           CPU 测试（与研究代码一致、LastKV、因果性、生成）和 GPU 测试（内核）
+results/         运行记录（runs/）、逐窗口验证（windows/）、speed.json、decode.json；analyze.py、
+                 figures.py、decode.py
 site/            网页（由 build.py 生成）
 paper/           论文（build.py 准备其中的数字、表格和图）
 ```
@@ -73,13 +75,17 @@ import torch, wowo
 model = wowo.build("wowo")                      # 50,580,712 个参数
 logits = model(torch.randint(0, 256, (1, 8192)))
 print(wowo.kv_cache("wowo", 8192))              # 27131904 个数
+
+from wowo.generate import Decoder                # 逐字节生成
+dec = Decoder(model.eval(), max_T=8192)
+next_logits = dec.step(torch.tensor([ord("d")]))
 ```
 
 ```bash
 pytest
 ```
 
-没有 CUDA 时跳过 GPU 测试。
+没有 CUDA 时跳过 GPU 测试。`python results/decode.py` 在 GPU 上实测解码器的 K/V 缓存和每步时间（`results/decode.json`）。
 
 ```bash
 python results/analyze.py && python results/figures.py && python site/build.py && python paper/build.py
@@ -98,7 +104,7 @@ python results/analyze.py && python results/figures.py && python site/build.py &
 }
 ```
 
-Loom：Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan，*Rewirable Circuits in Transformers with Loom Attention*，
+LoomFormer：Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan，*Rewirable Circuits in Transformers with Loom Attention*，
 arXiv:2611.30634。LastKV：Zefan Cai 等，*Last Layer Key-Value Cache is All You Need*。
 
 MIT 许可。Rong Zhou，rongzhou2025@gmail.com。
