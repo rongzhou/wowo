@@ -113,4 +113,10 @@ Chrome or Chromium for the figures, and [tectonic](https://tectonic-typesetting.
 LoomFormer: Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan, *Rewirable Circuits in Transformers with Loom Attention*,
 arXiv:2611.30634. LastKV: Zefan Cai et al., *Last Layer Key-Value Cache is All You Need*.
 
+## Contact
+
+All of this ran on one RTX 4090. If you can offer GPU resources to take it further (longer training, larger models,
+more seeds), or know of a related research position, I would be very grateful to hear from you:
+rongzhou2025@gmail.com.
+
 MIT license. Rong Zhou, rongzhou2025@gmail.com.

@@ -401,6 +401,12 @@ step-5000 checkpoints give the logged validation numbers to within 0.00002 bits 
   url    = {{{REPO}}}
 }}</code></pre>
 </section>
+<section>
+<h2>Get in touch</h2>
+<p>All of this ran on one RTX 4090. If you can offer GPU resources to take it further (longer training, larger
+models, more seeds), or know of a related research position, I would be very grateful to hear from you:
+<a href="mailto:rongzhou2025@gmail.com">rongzhou2025@gmail.com</a>.</p>
+</section>
 <footer><p>Rong Zhou · <a href="mailto:rongzhou2025@gmail.com">rongzhou2025@gmail.com</a> · code under the MIT
 license</p></footer>
 """
@@ -582,6 +588,11 @@ LastKV 只改变它应改变的部分、Triton 内核与 PyTorch 参考实现一
   year   = {{2026}},
   url    = {{{REPO}}}
 }}</code></pre>
+</section>
+<section>
+<h2>联系</h2>
+<p>这里的全部实验都在一块 RTX 4090 上完成。如果您愿意提供 GPU 资源支持进一步的研究（更长的训练、更大的模型、更多的种子），
+或者有相关的工作机会，不胜感激，欢迎来信：<a href="mailto:rongzhou2025@gmail.com">rongzhou2025@gmail.com</a>。</p>
 </section>
 <footer><p>Rong Zhou · <a href="mailto:rongzhou2025@gmail.com">rongzhou2025@gmail.com</a> · 代码采用 MIT 许可</p></footer>
 """

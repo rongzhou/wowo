@@ -107,4 +107,9 @@ python results/analyze.py && python results/figures.py && python site/build.py &
 LoomFormer：Da Xiao, Qingye Meng, Shengping Li, Xingyuan Yuan，*Rewirable Circuits in Transformers with Loom Attention*，
 arXiv:2611.30634。LastKV：Zefan Cai 等，*Last Layer Key-Value Cache is All You Need*。
 
+## 联系
+
+这里的全部实验都在一块 RTX 4090 上完成。如果您愿意提供 GPU 资源支持进一步的研究（更长的训练、更大的模型、更多的种子），
+或者有相关的工作机会，不胜感激，欢迎来信：rongzhou2025@gmail.com。
+
 MIT 许可。Rong Zhou，rongzhou2025@gmail.com。
